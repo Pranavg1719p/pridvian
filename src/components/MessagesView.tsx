@@ -153,6 +153,9 @@ export function MessagesView({
             {conversations.length} chats
           </span>
         </div>
+        <div className="px-4 py-2 border-b border-white/[0.06] text-[10.5px] text-[#B8ABA0] bg-[#1C1510]/40">
+          Chats auto-reset daily at 12:00 AM IST
+        </div>
 
         <div className="flex-1 overflow-y-auto divide-y divide-white/[0.06]">
           {conversations.map((c) => (
