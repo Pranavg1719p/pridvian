@@ -16,9 +16,9 @@ export function NewcomerOverlay({ onSelectTab, onLogout }: NewcomerOverlayProps)
       role="dialog"
       aria-modal="true"
       aria-labelledby="newcomer-lock-heading"
-      className="absolute inset-0 z-20 flex items-center justify-center p-4 bg-[#140F0C]/75 backdrop-blur-md"
+      className="fixed left-0 right-0 top-16 bottom-0 lg:left-[228px] z-20 flex items-center justify-center overflow-y-auto p-3 sm:p-4 bg-[#140F0C]/75 backdrop-blur-md"
     >
-      <div className="w-full max-w-md rounded-3xl p-7 bg-[#1B140F]/95 backdrop-blur-xl border border-white/[0.1] shadow-2xl text-center space-y-5">
+      <div className="w-full max-w-md max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-3xl p-5 sm:p-7 bg-[#1B140F]/95 backdrop-blur-xl border border-white/[0.1] shadow-2xl text-center space-y-5">
         <div className="mx-auto w-14 h-14 rounded-2xl bg-[#2A1F17]/80 border border-[#F59E08]/35 flex items-center justify-center text-[#F59E08]">
           <Lock className="w-7 h-7" />
         </div>

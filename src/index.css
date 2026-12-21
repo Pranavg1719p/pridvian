@@ -14,10 +14,38 @@
     --text-secondary: #B8ABA0;
   }
 
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   body {
     font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
     background-color: #120E0C;
     color: #F8FAFC;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  img,
+  video,
+  svg {
+    max-width: 100%;
+  }
+
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -65,5 +93,14 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom when focusing form fields on phones */
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
   }
 }

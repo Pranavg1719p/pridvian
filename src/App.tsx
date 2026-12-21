@@ -6,7 +6,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { apiFetch, getAuthToken, setAuthToken } from './lib/api';
-import { describeGoogleAuthError, getGoogleRedirectIdToken, logOut } from './lib/firebase';
 import type {
   LeaderboardEntry,
   NavTab,
@@ -53,7 +52,6 @@ export default function App() {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [discordInviteUrl, setDiscordInviteUrl] = useState('');
-  const [redirectAuthError, setRedirectAuthError] = useState('');
 
   // Deep-link states
   const [openProjectId, setOpenProjectId] = useState<number | null>(null);
@@ -117,32 +115,6 @@ export default function App() {
     let active = true;
     const init = async () => {
       try {
-        // Complete Google redirect sign-in if the browser returned from a popup-less flow
-        try {
-          const redirectIdToken = await getGoogleRedirectIdToken();
-          if (redirectIdToken) {
-            const res = await apiFetch<{
-              token: string;
-              user: UserProfile;
-              isNewRegistration?: boolean;
-            }>('/api/auth/google', {
-              method: 'POST',
-              body: JSON.stringify({ idToken: redirectIdToken }),
-            });
-            setAuthToken(res.token);
-            if (active) {
-              setUser(res.user);
-              setActiveTab(res.isNewRegistration ? 'academic-form' : 'home');
-            }
-            return;
-          }
-        } catch (err) {
-          if (active) {
-            const mapped = describeGoogleAuthError(err);
-            setRedirectAuthError(mapped.message);
-          }
-        }
-
         const session = await apiFetch<{ user: UserProfile | null }>('/api/auth/session');
         if (session.user && active) {
           setUser(session.user);
@@ -209,11 +181,6 @@ export default function App() {
     } catch {
       // ignore
     }
-    try {
-      await logOut();
-    } catch {
-      // ignore
-    }
     setAuthToken(null);
     setUser(null);
     setDashboard(null);
@@ -272,7 +239,7 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-[#140F0C] flex items-center justify-center">
+      <div className="min-h-dvh bg-[#140F0C] flex items-center justify-center">
         <div className="text-sm text-[#F59E08] font-medium">Loading PRIDVIAN...</div>
       </div>
     );
@@ -280,14 +247,13 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#140F0C] text-[#F8FAFC] flex items-center justify-center p-6">
+      <div className="min-h-dvh bg-[#140F0C] text-[#F8FAFC] flex items-center justify-center p-3 sm:p-6">
         <AuthModal
           open={true}
           canClose={false}
           onClose={() => {}}
-          initialError={redirectAuthError}
           onAuthenticated={(u, isNewRegistration) => {
-            setRedirectAuthError('');
+            setAuthModalOpen(false);
             setUser(u);
             setActiveTab(isNewRegistration ? 'academic-form' : 'home');
           }}
@@ -307,7 +273,7 @@ export default function App() {
   const unreadNotifications = notifications.filter((n) => !n.isRead).length;
 
   return (
-    <div className="h-screen w-full overflow-hidden bg-[#120E0C] text-[#F8FAFC] flex relative">
+    <div className="h-dvh w-full overflow-hidden bg-[#120E0C] text-[#F8FAFC] flex relative">
       {/* Warm golden mountain sunset horizon canvas backdrop */}
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <img
@@ -346,7 +312,7 @@ export default function App() {
           onLogout={handleLogout}
         />
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6 relative">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6 relative">
           {showNewcomerOverlay && (
             <NewcomerOverlay onSelectTab={setActiveTab} onLogout={handleLogout} />
           )}
@@ -473,7 +439,7 @@ export default function App() {
             <AdminDashboardView user={user} />
           )}
 
-          <footer className="mt-8 pb-2 text-center text-[10.5px] text-[#8C7F75]">
+          <footer className="mt-8 pb-2 px-2 text-center text-[10px] sm:text-[10.5px] text-[#8C7F75] leading-relaxed">
             PRIDVIAN v1.0 · Built for student builders · Chats auto-reset daily at 12:00 AM IST
           </footer>
         </main>
@@ -483,9 +449,8 @@ export default function App() {
         open={authModalOpen}
         canClose={Boolean(user)}
         onClose={() => setAuthModalOpen(false)}
-        initialError={redirectAuthError}
         onAuthenticated={(u, isNewRegistration) => {
-          setRedirectAuthError('');
+          setAuthModalOpen(false);
           setUser(u);
           setActiveTab(isNewRegistration ? 'academic-form' : 'home');
         }}

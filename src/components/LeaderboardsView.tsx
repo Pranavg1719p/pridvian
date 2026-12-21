@@ -198,7 +198,7 @@ export function LeaderboardsView({
             {entries.map((e) => (
               <div
                 key={`${activeBoard}-${e.id}-${e.rank}`}
-                className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-white/[0.04] transition-colors"
+                className="px-3 sm:px-5 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 sm:gap-4 hover:bg-white/[0.04] transition-colors"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-8 flex items-center justify-center shrink-0 tabular-nums">
@@ -223,7 +223,7 @@ export function LeaderboardsView({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 shrink-0">
+                <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 ml-auto sm:ml-0">
                   <div className="text-right">
                     <div className="text-sm font-bold text-[#F59E08] tabular-nums">
                       {e.metricLabel}

@@ -254,9 +254,9 @@ export function HomeDashboard({
           </svg>
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#140E0A]/92 via-[#1A110B]/65 to-transparent" />
 
-          <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col justify-center gap-4">
+          <div className="relative z-10 w-full p-4 sm:p-8 flex flex-col justify-center gap-4">
             <div className="max-w-lg">
-              <h1 className="font-display font-bold text-2xl sm:text-[32px] leading-[1.15] text-[#F8FAFC] text-balance">
+              <h1 className="font-display font-bold text-xl sm:text-[32px] leading-[1.15] text-[#F8FAFC] text-balance">
                 Join the next-gen
                 <br />
                 student{' '}
@@ -273,7 +273,7 @@ export function HomeDashboard({
               <button
                 type="button"
                 onClick={() => onSelectTab('communities')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-[#F59E08]/25 whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-[#F59E08]/25 whitespace-nowrap shrink-0"
               >
                 <span>Explore Community</span>
               </button>

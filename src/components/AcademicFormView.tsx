@@ -188,12 +188,12 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
     'w-full px-3.5 py-2.5 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC] placeholder:text-[#786C63] focus:outline-none focus:border-[#F59E08] transition-colors';
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5 pb-10">
+    <div className="mx-auto w-full max-w-4xl space-y-5 pb-10">
       {/* Header & Completion Progress */}
-      <div className="rounded-2xl p-5 sm:p-6 pridvian-glass flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="rounded-2xl p-4 sm:p-6 pridvian-glass flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="font-display font-bold text-2xl text-[#F8FAFC] flex items-center gap-2.5">
-            <FileSpreadsheet className="w-6 h-6 text-[#F59E08]" />
+          <h1 className="font-display font-bold text-xl sm:text-2xl text-[#F8FAFC] flex items-center gap-2.5 leading-tight">
+            <FileSpreadsheet className="w-5 h-5 sm:w-6 sm:h-6 text-[#F59E08] shrink-0" />
             <span>Student & Academic Details Form</span>
           </h1>
           <p className="text-xs sm:text-sm text-[#B8ABA0]">
@@ -247,8 +247,8 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* 1. PERSONAL & LOGIN IDENTITY */}
-          <section className="rounded-2xl p-5 sm:p-6 pridvian-glass space-y-4">
-            <h2 className="font-display font-semibold text-base text-[#F8FAFC] flex items-center gap-2">
+          <section className="rounded-2xl p-4 sm:p-6 pridvian-glass space-y-4">
+            <h2 className="font-display font-semibold text-sm sm:text-base text-[#F8FAFC] flex items-start sm:items-center gap-2 leading-snug">
               <UserIcon className="w-4 h-4 text-[#F59E08]" />
               <span>1. Personal &amp; Login Details</span>
             </h2>
@@ -370,8 +370,8 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
           </section>
 
           {/* 2. CLASS 10TH DETAILS */}
-          <section className="rounded-2xl p-5 sm:p-6 pridvian-glass space-y-4">
-            <h2 className="font-display font-semibold text-base text-[#F8FAFC] flex items-center gap-2">
+          <section className="rounded-2xl p-4 sm:p-6 pridvian-glass space-y-4">
+            <h2 className="font-display font-semibold text-sm sm:text-base text-[#F8FAFC] flex items-start sm:items-center gap-2 leading-snug">
               <BookOpen className="w-4 h-4 text-[#F59E08]" />
               <span>2. Class 10th Marks &amp; Board Details</span>
             </h2>
@@ -464,8 +464,8 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
           </section>
 
           {/* 3. CLASS 12TH / DIPLOMA DETAILS */}
-          <section className="rounded-2xl p-5 sm:p-6 pridvian-glass space-y-4">
-            <h2 className="font-display font-semibold text-base text-[#F8FAFC] flex items-center gap-2">
+          <section className="rounded-2xl p-4 sm:p-6 pridvian-glass space-y-4">
+            <h2 className="font-display font-semibold text-sm sm:text-base text-[#F8FAFC] flex items-start sm:items-center gap-2 leading-snug">
               <BookOpen className="w-4 h-4 text-[#F59E08]" />
               <span>3. Class 12th / Diploma Marks &amp; Stream</span>
             </h2>
@@ -572,10 +572,10 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
           </section>
 
           {/* 4. COMPETITIVE EXAMS */}
-          <section className="rounded-2xl p-5 sm:p-6 pridvian-glass space-y-4">
+          <section className="rounded-2xl p-4 sm:p-6 pridvian-glass space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display font-semibold text-base text-[#F8FAFC] flex items-center gap-2">
+                <h2 className="font-display font-semibold text-sm sm:text-base text-[#F8FAFC] flex items-start sm:items-center gap-2 leading-snug">
                   <Trophy className="w-4 h-4 text-[#F59E08]" />
                   <span>4. Competitive Exams (JEE, NEET, CET, GATE, CAT &amp; More)</span>
                 </h2>
@@ -702,7 +702,7 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
                       type="button"
                       onClick={() => removeExam(idx)}
                       aria-label={`Remove exam row ${idx + 1}`}
-                      className="p-2.5 rounded-xl bg-[#EF4444]/15 hover:bg-[#EF4444]/25 border border-[#EF4444]/30 text-[#FCA5A5] transition-colors flex items-center justify-center"
+                      className="w-full sm:w-auto p-2.5 rounded-xl bg-[#EF4444]/15 hover:bg-[#EF4444]/25 border border-[#EF4444]/30 text-[#FCA5A5] transition-colors flex items-center justify-center"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -713,8 +713,8 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
           </section>
 
           {/* 5. CURRENT COLLEGE / DEGREE DETAILS */}
-          <section className="rounded-2xl p-5 sm:p-6 pridvian-glass space-y-4">
-            <h2 className="font-display font-semibold text-base text-[#F8FAFC] flex items-center gap-2">
+          <section className="rounded-2xl p-4 sm:p-6 pridvian-glass space-y-4">
+            <h2 className="font-display font-semibold text-sm sm:text-base text-[#F8FAFC] flex items-start sm:items-center gap-2 leading-snug">
               <GraduationCap className="w-4 h-4 text-[#F59E08]" />
               <span>5. Current College &amp; Higher Education</span>
             </h2>
@@ -807,8 +807,8 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
           </section>
 
           {/* 6. ACHIEVEMENTS, CERTIFICATIONS & DOCUMENTS */}
-          <section className="rounded-2xl p-5 sm:p-6 pridvian-glass space-y-4">
-            <h2 className="font-display font-semibold text-base text-[#F8FAFC] flex items-center gap-2">
+          <section className="rounded-2xl p-4 sm:p-6 pridvian-glass space-y-4">
+            <h2 className="font-display font-semibold text-sm sm:text-base text-[#F8FAFC] flex items-start sm:items-center gap-2 leading-snug">
               <Award className="w-4 h-4 text-[#F59E08]" />
               <span>6. Achievements, Certifications &amp; Goals</span>
             </h2>
@@ -872,7 +872,7 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
             </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-1">
             <div className="text-xs">
               {savedNotice && (
                 <span className="inline-flex items-center gap-1.5 text-[#FBBF24] font-medium">
@@ -885,7 +885,7 @@ export function AcademicFormView({ user, onSaved }: AcademicFormViewProps) {
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-bold text-sm shadow-lg shadow-[#F59E08]/25 disabled:opacity-60 transition-all"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-bold text-sm shadow-lg shadow-[#F59E08]/25 disabled:opacity-60 transition-all"
             >
               <Save className="w-4 h-4" />
               <span>{saving ? 'Saving Details...' : 'Save Student Details'}</span>

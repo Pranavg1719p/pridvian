@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
+  ArrowLeft,
   Ban,
   CheckCheck,
   ExternalLink,
@@ -44,7 +45,12 @@ export function MessagesView({
   const loadConversations = async () => {
     const res = await apiFetch<{ conversations: ConversationItem[] }>('/api/conversations');
     setConversations(res.conversations);
-    if (!activeId && res.conversations.length > 0) {
+    if (
+      !activeId &&
+      res.conversations.length > 0 &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 768px)').matches
+    ) {
       setActiveId(res.conversations[0].id);
     }
   };
@@ -141,9 +147,9 @@ export function MessagesView({
   };
 
   return (
-    <div className="h-[calc(100vh-128px)] min-h-[520px] rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.08] overflow-hidden grid grid-cols-1 md:grid-cols-[290px_minmax(0,1fr)]">
+    <div className="h-[calc(100dvh-130px)] sm:h-[calc(100dvh-128px)] min-h-[460px] sm:min-h-[520px] rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.08] overflow-hidden grid grid-cols-1 md:grid-cols-[290px_minmax(0,1fr)]">
       {/* Left Conversation List */}
-      <div className="border-r border-white/[0.08] bg-[#15100C]/85 flex flex-col min-h-0">
+      <div className={`${activeId ? 'hidden md:flex' : 'flex'} border-r border-white/[0.08] bg-[#15100C]/85 flex-col min-h-0 min-w-0`}>
         <div className="px-4 py-3.5 border-b border-white/[0.08] flex items-center justify-between">
           <h1 className="font-display font-bold text-base text-[#F8FAFC] flex items-center gap-2">
             <MessageSquare className="w-4 h-4 text-[#F59E08]" />
@@ -190,11 +196,19 @@ export function MessagesView({
       </div>
 
       {/* Right Active Thread */}
-      <div className="flex flex-col min-h-0">
+      <div className={`${activeId ? 'flex' : 'hidden md:flex'} flex-col min-h-0 min-w-0`}>
         {activeConv ? (
           <>
-            <div className="px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-3 bg-[#14171E]">
-              <div className="flex items-center gap-3 min-w-0">
+            <div className="px-3 sm:px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2 sm:gap-3 bg-[#14171E]">
+              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveId(null)}
+                  aria-label="Back to conversations"
+                  className="md:hidden p-2 -ml-1 rounded-xl text-[#B8ABA0] hover:text-[#F8FAFC] hover:bg-white/[0.06] shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
                 <Avatar
                   src={activeConv.avatarUrl}
                   name={activeConv.title}
@@ -241,13 +255,13 @@ export function MessagesView({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+            <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-3">
               {messages.map((m) => {
                 const mine = m.senderId === user.userId;
                 return (
                   <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
                     <div
-                      className={`max-w-[78%] rounded-2xl px-4 py-2.5 space-y-1 ${
+                      className={`max-w-[86%] sm:max-w-[78%] rounded-2xl px-3.5 sm:px-4 py-2.5 space-y-1 break-words ${
                         mine
                           ? 'bg-[#F59E08] text-[#140D07]'
                           : 'bg-[#15100C]/85 border border-white/[0.08] text-[#F8FAFC]'
@@ -294,7 +308,7 @@ export function MessagesView({
 
             <form
               onSubmit={sendMessage}
-              className="p-3.5 border-t border-white/[0.08] bg-[#15100C]/85 space-y-2"
+              className="p-2.5 sm:p-3.5 border-t border-white/[0.08] bg-[#15100C]/85 space-y-2"
             >
               {showAttach && (
                 <input
@@ -357,10 +371,10 @@ export function MessagesView({
                 <button
                   type="submit"
                   aria-label="Send message"
-                  className="px-4 py-2 rounded-xl bg-[#F59E08] hover:bg-[#FF6B00] text-[#140D07] font-semibold text-xs inline-flex items-center gap-1.5"
+                  className="px-3 sm:px-4 py-2 rounded-xl bg-[#F59E08] hover:bg-[#FF6B00] text-[#140D07] font-semibold text-xs inline-flex items-center gap-1.5 shrink-0"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Send</span>
+                  <span className="hidden sm:inline">Send</span>
                 </button>
               </div>
             </form>

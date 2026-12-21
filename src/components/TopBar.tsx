@@ -69,7 +69,7 @@ export function TopBar({
   }, []);
 
   return (
-    <header className="h-16 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b border-white/[0.07] bg-[#14100D]/65 backdrop-blur-md shrink-0 relative z-30">
+    <header className="h-16 px-2.5 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b border-white/[0.07] bg-[#14100D]/65 backdrop-blur-md shrink-0 relative z-30">
       <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-xl">
         <button
           type="button"
@@ -120,7 +120,7 @@ export function TopBar({
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-[#1A1410]/95 backdrop-blur-xl border border-white/[0.12] shadow-2xl overflow-hidden z-50">
+            <div className="fixed left-3 right-3 top-[60px] w-auto sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 rounded-2xl bg-[#1A1410]/95 backdrop-blur-xl border border-white/[0.12] shadow-2xl overflow-hidden z-50">
               <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
                 <span className="font-display font-semibold text-sm text-[#F8FAFC]">
                   Notifications
@@ -173,7 +173,7 @@ export function TopBar({
           onClick={() => !isLocked && onSelectTab('messages')}
           disabled={isLocked}
           aria-label="Messages"
-          className="w-9 h-9 rounded-xl hover:bg-white/[0.07] flex items-center justify-center text-[#B8ABA0] hover:text-[#F8FAFC] transition-colors disabled:opacity-50"
+          className="hidden sm:flex w-9 h-9 rounded-xl hover:bg-white/[0.07] items-center justify-center text-[#B8ABA0] hover:text-[#F8FAFC] transition-colors disabled:opacity-50"
         >
           <MessageSquare className="w-[18px] h-[18px]" />
         </button>
@@ -201,7 +201,7 @@ export function TopBar({
           </button>
 
           {profileOpen && (
-            <div className="absolute right-0 mt-2 w-60 rounded-2xl bg-[#1A1410]/95 backdrop-blur-xl border border-white/[0.12] shadow-2xl overflow-hidden z-50">
+            <div className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[#1A1410]/95 backdrop-blur-xl border border-white/[0.12] shadow-2xl overflow-hidden z-50">
               <div className="px-4 py-3 border-b border-white/[0.08]">
                 <div className="text-sm font-semibold text-[#F8FAFC] truncate">{user.fullName}</div>
                 <div className="text-xs text-[#B8ABA0] truncate">{user.email}</div>

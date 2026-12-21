@@ -325,9 +325,9 @@ export function ProjectsView({
 
       {/* CREATE PROJECT MODAL */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
+            <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
               <h2 className="font-display font-bold text-base text-[#F8FAFC]">Publish Project</h2>
               <button
                 type="button"
@@ -337,7 +337,7 @@ export function ProjectsView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleCreate} className="p-6 space-y-3.5 overflow-y-auto">
+            <form onSubmit={handleCreate} className="p-4 sm:p-6 space-y-3.5 overflow-y-auto">
               {formError && (
                 <div className="p-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5]">
                   {formError}
@@ -445,9 +445,9 @@ export function ProjectsView({
 
       {/* PROJECT DETAIL MODAL */}
       {selectedProject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
+            <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 sm:gap-4 shrink-0">
               <div className="min-w-0">
                 <div className="text-[11px] text-[#F59E08]">{selectedProject.category}</div>
                 <h2 className="font-display font-bold text-lg text-[#F8FAFC] truncate">
@@ -483,7 +483,7 @@ export function ProjectsView({
               </div>
             </div>
 
-            <div className="p-6 space-y-5 overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-5 overflow-y-auto">
               <div className="h-52 rounded-2xl overflow-hidden bg-[#140F0C] border border-white/[0.08]">
                 <img
                   src={selectedProject.thumbnailUrl}

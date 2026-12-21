@@ -296,15 +296,15 @@ export function TeamsView({
 
       {/* CREATE TEAM MODAL */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-sm">
+          <div className="w-full max-w-lg max-h-[90dvh] rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
               <h2 className="font-display font-bold text-base text-[#F8FAFC]">Create a Team</h2>
-              <button type="button" onClick={() => setShowCreate(false)} className="text-[#B8ABA0]">
+              <button type="button" onClick={() => setShowCreate(false)} className="text-[#B8ABA0] shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleCreateTeam} className="p-6 space-y-3.5">
+            <form onSubmit={handleCreateTeam} className="p-4 sm:p-6 space-y-3.5 overflow-y-auto">
               {formError && (
                 <div className="p-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5]">
                   {formError}
@@ -321,7 +321,7 @@ export function TeamsView({
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#B8ABA0] mb-1">Category</label>
                   <input
@@ -356,8 +356,8 @@ export function TeamsView({
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#B8ABA0] mb-1">
                     Required Skills
                   </label>
@@ -391,7 +391,7 @@ export function TeamsView({
                   <option value="private">Private (invite/member only)</option>
                 </select>
               </div>
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowCreate(false)}
@@ -413,17 +413,17 @@ export function TeamsView({
 
       {/* APPLY MODAL */}
       {applyTeam && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
-              <h2 className="font-display font-bold text-base text-[#F8FAFC]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-sm">
+          <div className="w-full max-w-md max-h-[90dvh] rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+              <h2 className="font-display font-bold text-base text-[#F8FAFC] break-words">
                 Apply to {applyTeam.name}
               </h2>
-              <button type="button" onClick={() => setApplyTeam(null)} className="text-[#B8ABA0]">
+              <button type="button" onClick={() => setApplyTeam(null)} className="text-[#B8ABA0] shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleApply} className="p-6 space-y-3.5">
+            <form onSubmit={handleApply} className="p-4 sm:p-6 space-y-3.5 overflow-y-auto">
               <div>
                 <label className="block text-xs font-medium text-[#B8ABA0] mb-1">
                   Desired Role
@@ -452,7 +452,7 @@ export function TeamsView({
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
               </div>
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setApplyTeam(null)}
@@ -474,22 +474,22 @@ export function TeamsView({
 
       {/* TEAM WORKSPACE & MANAGEMENT MODAL */}
       {manageTeam && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
-              <h2 className="font-display font-bold text-base text-[#F8FAFC]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col">
+            <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+              <h2 className="font-display font-bold text-base text-[#F8FAFC] break-words">
                 {manageTeam.name} Workspace
               </h2>
-              <button type="button" onClick={() => setManageTeam(null)} className="text-[#B8ABA0]">
+              <button type="button" onClick={() => setManageTeam(null)} className="text-[#B8ABA0] shrink-0">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-5 overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-5 overflow-y-auto">
               {/* Progress */}
               <div className="space-y-2">
                 <label className="block text-xs font-semibold text-[#F8FAFC]">Team Progress</label>
                 {manageTeam.creatorId === user.userId ? (
-                  <div className="flex gap-2">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       value={progressDraft}
@@ -516,9 +516,9 @@ export function TeamsView({
                   {manageTeam.members.map((m) => (
                     <div
                       key={m.userId}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#1C1510]/75 backdrop-blur-md"
+                      className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-[#1C1510]/75 backdrop-blur-md"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <Avatar src={m.avatarUrl} name={m.fullName} size="sm" />
                         <span className="text-xs font-medium text-[#F8FAFC]">{m.fullName}</span>
                       </div>

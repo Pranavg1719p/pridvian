@@ -55,8 +55,8 @@ export function GlobalSearchModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 p-4 bg-[#140F0C]/80 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.12] shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-4 sm:pt-24 p-3 sm:p-4 bg-[#140F0C]/80 backdrop-blur-sm">
+      <div className="w-full max-w-2xl max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-8rem)] flex flex-col rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.12] shadow-2xl overflow-hidden">
         <div className="flex items-center gap-3 px-4 py-3.5 border-b border-white/[0.08]">
           <Search className="w-5 h-5 text-[#F59E08] shrink-0" />
           <input
@@ -77,7 +77,7 @@ export function GlobalSearchModal({
           </button>
         </div>
 
-        <div className="max-h-96 overflow-y-auto p-3 space-y-4">
+        <div className="max-h-96 flex-1 overflow-y-auto p-3 space-y-4">
           {!query.trim() && (
             <div className="py-8 text-center text-xs text-[#B8ABA0]">
               Start typing to search across PRIDVIAN. Press Escape to close.

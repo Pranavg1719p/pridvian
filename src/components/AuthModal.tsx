@@ -1,12 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { apiFetch, setAuthToken } from '../lib/api';
-import {
-  describeGoogleAuthError,
-  isFirebaseClientConfigured,
-  signInWithGoogle,
-  signInWithGoogleRedirect,
-} from '../lib/firebase';
 import type { UserProfile } from '../shared/types';
 
 interface AuthModalProps {
@@ -14,16 +8,9 @@ interface AuthModalProps {
   canClose: boolean;
   onClose: () => void;
   onAuthenticated: (user: UserProfile, isNewRegistration?: boolean) => void;
-  initialError?: string;
 }
 
-export function AuthModal({
-  open,
-  canClose,
-  onClose,
-  onAuthenticated,
-  initialError,
-}: AuthModalProps) {
+export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'admin-claim'>('login');
   const [hasAdmin, setHasAdmin] = useState(true);
   const [claimEnabled, setClaimEnabled] = useState(false);
@@ -38,13 +25,6 @@ export function AuthModal({
   const [errorCode, setErrorCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (open && initialError) {
-      setError(initialError);
-      setErrorCode('REDIRECT_AUTH_FAILED');
-    }
-  }, [open, initialError]);
 
   useEffect(() => {
     if (!open) return;
@@ -102,58 +82,11 @@ export function AuthModal({
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setErrorCode('');
-    if (!isFirebaseClientConfigured) {
-      setError(
-        'Google Sign-In is not configured for this deployment yet. Please register / sign in with your email and password.'
-      );
-      setErrorCode('GOOGLE_NOT_CONFIGURED');
-      return;
-    }
-    setBusy(true);
-    try {
-      const cred = await signInWithGoogle();
-      const idToken = await cred.user.getIdToken();
-      const res = await apiFetch<{
-        token: string;
-        user: UserProfile;
-        isNewRegistration?: boolean;
-      }>('/api/auth/google', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}` },
-        body: JSON.stringify({ idToken }),
-      });
-      setAuthToken(res.token);
-      onAuthenticated(res.user, Boolean(res.isNewRegistration));
-      onClose();
-    } catch (err) {
-      const described = describeGoogleAuthError(err);
-      if (
-        described.code === 'auth/popup-blocked' ||
-        described.code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        // Popups are blocked in this browser/webview — fall back to a full-page redirect flow.
-        try {
-          await signInWithGoogleRedirect();
-          return;
-        } catch {
-          // fall through and show the popup error below
-        }
-      }
-      const apiMessage = err instanceof Error ? err.message : '';
-      setError(apiMessage && !described.message ? apiMessage : described.message);
-      setErrorCode(described.code);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-md">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[#120D0A]/85 backdrop-blur-md p-3 sm:p-4">
+      <div className="min-h-full flex items-center justify-center py-2 sm:py-4">
       <div className="w-full max-w-md rounded-3xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.1] shadow-2xl overflow-hidden">
-        <div className="px-6 pt-6 pb-4 border-b border-white/[0.08] flex items-center justify-between">
+        <div className="px-4 sm:px-6 pt-5 sm:pt-6 pb-4 border-b border-white/[0.08] flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display font-bold text-lg text-[#F8FAFC]">PRIDVIAN Account</h2>
             <p className="text-xs text-[#B8ABA0]">Connect • Collaborate • Grow</p>
@@ -170,46 +103,7 @@ export function AuthModal({
           )}
         </div>
 
-        <div className="p-6 space-y-4">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleGoogleSignIn}
-            className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#F1F5F9] text-[#140D07] font-semibold text-sm flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60"
-          >
-            <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            <span>{busy ? 'Please wait...' : 'Continue with Google'}</span>
-          </button>
-          {mode === 'login' && (
-            <p className="text-[11px] text-[#8C7F75] text-center leading-relaxed -mt-1">
-              First time here? Use <span className="text-[#F59E08] font-medium">Register</span> to
-              create a free account, or continue with Google.
-            </p>
-          )}
-
-          <div className="flex items-center gap-3">
-            <div className="h-px flex-1 bg-white/[0.08]" />
-            <span className="text-[11px] text-[#B8ABA0] uppercase tracking-wider">or</span>
-            <div className="h-px flex-1 bg-white/[0.08]" />
-          </div>
-
+        <div className="p-4 sm:p-6 space-y-4">
           {/* Mode Tabs */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-[#140F0C] border border-white/[0.08]">
             <button
@@ -262,10 +156,7 @@ export function AuthModal({
           {error && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5] space-y-2">
               <p className="leading-relaxed">{error}</p>
-              {(errorCode === 'ACCOUNT_NOT_FOUND' ||
-                errorCode === 'REDIRECT_AUTH_FAILED' ||
-                errorCode === 'USE_GOOGLE_SIGN_IN') &&
-                mode === 'login' && (
+              {errorCode === 'ACCOUNT_NOT_FOUND' && mode === 'login' && (
                   <button
                     type="button"
                     onClick={() => {
@@ -368,7 +259,7 @@ export function AuthModal({
             )}
 
             {mode === 'register' && (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label className="block text-xs font-medium text-[#B8ABA0] mb-1">College</label>
                   <input
@@ -389,7 +280,7 @@ export function AuthModal({
                     className="w-full px-3 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-xs text-[#F8FAFC] focus:outline-none focus:border-[#F59E08]"
                   />
                 </div>
-                <div className="col-span-2">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#B8ABA0] mb-1">Year</label>
                   <select
                     value={year}
@@ -432,6 +323,7 @@ export function AuthModal({
             </button>
           </form>
         </div>
+      </div>
       </div>
     </div>
   );

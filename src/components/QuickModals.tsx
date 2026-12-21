@@ -38,15 +38,17 @@ export function QuickRateModal({ project, onClose, onRated }: QuickRateModalProp
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#140F0C]/80 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.1] shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
-          <h2 className="font-display font-bold text-base text-[#F8FAFC]">Rate {project.title}</h2>
-          <button type="button" onClick={onClose} className="text-[#B8ABA0] hover:text-[#F8FAFC]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#140F0C]/80 backdrop-blur-sm">
+      <div className="w-full max-w-md max-h-[90dvh] rounded-3xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.1] shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+          <h2 className="font-display font-bold text-base text-[#F8FAFC] break-words">
+            Rate {project.title}
+          </h2>
+          <button type="button" onClick={onClose} className="text-[#B8ABA0] hover:text-[#F8FAFC] shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
-        <form onSubmit={submit} className="p-6 space-y-4">
+        <form onSubmit={submit} className="p-4 sm:p-6 space-y-4 overflow-y-auto">
           <div className="flex items-center justify-center gap-2">
             {[1, 2, 3, 4, 5].map((s) => (
               <button
@@ -123,14 +125,14 @@ export function ReportModal({ target, onClose }: ReportModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#140F0C]/80 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-3xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.1] shadow-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
-          <h2 className="font-display font-bold text-base text-[#F8FAFC] flex items-center gap-2">
-            <Flag className="w-4 h-4 text-[#F59E08]" />
-            <span>Report {target.label}</span>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#140F0C]/80 backdrop-blur-sm">
+      <div className="w-full max-w-md max-h-[90dvh] rounded-3xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.1] shadow-2xl overflow-hidden flex flex-col">
+        <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
+          <h2 className="font-display font-bold text-base text-[#F8FAFC] flex items-center gap-2 min-w-0">
+            <Flag className="w-4 h-4 text-[#F59E08] shrink-0" />
+            <span className="break-words">Report {target.label}</span>
           </h2>
-          <button type="button" onClick={onClose} className="text-[#B8ABA0] hover:text-[#F8FAFC]">
+          <button type="button" onClick={onClose} className="text-[#B8ABA0] hover:text-[#F8FAFC] shrink-0">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -139,7 +141,7 @@ export function ReportModal({ target, onClose }: ReportModalProps) {
             Report submitted to moderators.
           </div>
         ) : (
-          <form onSubmit={submit} className="p-6 space-y-4">
+          <form onSubmit={submit} className="p-4 sm:p-6 space-y-4 overflow-y-auto">
             <textarea
               required
               minLength={5}

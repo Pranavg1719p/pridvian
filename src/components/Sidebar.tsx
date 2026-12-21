@@ -58,7 +58,7 @@ export function Sidebar({
   const showAdmin = user.role === 'admin' || user.role === 'moderator';
 
   const content = (
-    <aside className="w-[228px] h-full bg-[#15110E]/90 backdrop-blur-xl border-r border-white/[0.08] flex flex-col justify-between select-none shrink-0 relative z-20 overflow-hidden">
+    <aside className="w-[228px] max-w-[82vw] h-full bg-[#15110E]/90 backdrop-blur-xl border-r border-white/[0.08] flex flex-col justify-between select-none shrink-0 relative z-20 overflow-hidden">
       <div className="flex flex-col min-h-0 flex-1">
         {/* Brand Header */}
         <div className="px-5 pt-5 pb-4 flex items-center justify-between">
@@ -246,13 +246,13 @@ export function Sidebar({
     <>
       <div className="hidden lg:block h-full shrink-0">{content}</div>
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex max-w-full">
           <div
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <div className="relative z-10 h-full">{content}</div>
+          <div className="relative z-10 h-full max-w-[85vw]">{content}</div>
         </div>
       )}
     </>

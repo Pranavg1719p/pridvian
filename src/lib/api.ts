@@ -1,5 +1,3 @@
-import { getFreshFirebaseToken } from './firebase';
-
 // In-memory bearer token (never stored in localStorage/sessionStorage for security)
 let memoryToken: string | null = null;
 
@@ -26,7 +24,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has('Authorization')) {
-    const token = memoryToken || (await getFreshFirebaseToken());
+    const token = memoryToken;
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }

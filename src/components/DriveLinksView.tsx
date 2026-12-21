@@ -380,21 +380,21 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
 
       {/* SHARE RESOURCE MODAL */}
       {showAdd && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-sm">
+          <div className="w-full max-w-md max-h-[90dvh] rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden flex flex-col">
+            <div className="px-4 sm:px-6 py-4 border-b border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
               <h2 className="font-display font-bold text-base text-[#F8FAFC]">
                 {editingId ? 'Edit Drive Resource' : 'Share Google Drive Resource'}
               </h2>
               <button
                 type="button"
                 onClick={closeModal}
-                className="p-1.5 rounded-lg text-[#B8ABA0]"
+                className="p-1.5 rounded-lg text-[#B8ABA0] shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleAdd} className="p-6 space-y-3.5">
+            <form onSubmit={handleAdd} className="p-4 sm:p-6 space-y-3.5 overflow-y-auto">
               {formError && (
                 <div className="p-3 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5]">
                   {formError}
@@ -415,7 +415,7 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                   {title.length}/120
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#B8ABA0] mb-1">Category</label>
                   <select
@@ -470,7 +470,7 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                   {description.length}/600
                 </div>
               </div>
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-2 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 <button
                   type="button"
                   onClick={closeModal}

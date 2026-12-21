@@ -225,8 +225,8 @@ router.post('/login', authLimiter, async (req, res) => {
   if (!user.passwordHash) {
     res.status(409).json({
       error:
-        'This account was created with Google Sign-In. Please use “Continue with Google”, or register with a password using a different email.',
-      code: 'USE_GOOGLE_SIGN_IN',
+        'This account was created without a password. Please contact support or register a new account with email and password.',
+      code: 'ACCOUNT_NO_PASSWORD',
     });
     return;
   }

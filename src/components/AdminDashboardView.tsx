@@ -507,9 +507,9 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
           role="dialog"
           aria-modal="true"
           aria-label="Student Academic Details"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#120D0A]/85 backdrop-blur-md"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-md"
         >
-          <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-3xl bg-[#1C1510]/95 border border-white/[0.12] shadow-2xl p-6 space-y-4">
+          <div className="w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-[#1C1510]/95 border border-white/[0.12] shadow-2xl p-4 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-3">
               <div>
                 <h2 className="font-display font-bold text-lg text-[#F8FAFC]">
