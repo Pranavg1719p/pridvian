@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-canvas: #120E0C;
+    --bg-sidebar: #16110E;
+    --bg-card: rgba(29, 22, 17, 0.72);
+    --bg-card-elevated: rgba(42, 31, 23, 0.85);
+    --amber-primary: #F59E08;
+    --amber-fire: #FF6B00;
+    --copper-accent: #9A5B25;
+    --text-primary: #F8FAFC;
+    --text-secondary: #B8ABA0;
+  }
+
+  body {
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    background-color: #120E0C;
+    color: #F8FAFC;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smoked espresso-glass card surface matching the golden dusk UI */
+.pridvian-glass {
+  background: rgba(28, 21, 16, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* Custom sleek obsidian-amber scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #120E0C;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(245, 158, 8, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 8, 0.48);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

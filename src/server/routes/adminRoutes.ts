@@ -1,0 +1,330 @@
+import { Router } from 'express';
+import { count, desc, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '../../db/index.ts';
+import {
+  adminAuditLogs,
+  communities,
+  driveResources,
+  messages,
+  notifications,
+  profiles,
+  projects,
+  reports,
+  sessions,
+  teams,
+  users,
+  youtubePlaylists,
+} from '../../db/schema.ts';
+import {
+  asyncHandler,
+  parsePositiveIntId,
+  requireAdmin,
+  requireAuth,
+  requireModeratorOrAdmin,
+  type AuthRequest,
+} from '../auth.ts';
+import { loadAcademicDetails } from './authRoutes.ts';
+
+const router = Router();
+router.use(requireAuth, requireModeratorOrAdmin);
+
+router.get('/overview', async (req: AuthRequest, res) => {
+  const search = String(req.query.q || '').trim().toLowerCase();
+
+  const allUsers = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      role: users.role,
+      membershipStatus: users.membershipStatus,
+      isSuspended: users.isSuspended,
+      isOnline: users.isOnline,
+      createdAt: users.createdAt,
+      fullName: profiles.fullName,
+      avatarUrl: profiles.avatarUrl,
+      college: profiles.college,
+      course: profiles.course,
+      year: profiles.year,
+    })
+    .from(users)
+    .innerJoin(profiles, eq(users.id, profiles.userId))
+    .orderBy(desc(users.createdAt));
+
+  const filteredUsers = search
+    ? allUsers.filter(
+        (u) =>
+          u.fullName.toLowerCase().includes(search) ||
+          u.email.toLowerCase().includes(search) ||
+          u.college.toLowerCase().includes(search)
+      )
+    : allUsers;
+
+  const [{ value: projectCount }] = await db.select({ value: count() }).from(projects);
+  const [{ value: teamCount }] = await db.select({ value: count() }).from(teams);
+  const [{ value: resourceCount }] = await db.select({ value: count() }).from(driveResources);
+  const [{ value: playlistCount }] = await db.select({ value: count() }).from(youtubePlaylists);
+  const [{ value: communityCount }] = await db.select({ value: count() }).from(communities);
+
+  const openReports = await db
+    .select({
+      id: reports.id,
+      reporterId: reports.reporterId,
+      reporterName: profiles.fullName,
+      targetType: reports.targetType,
+      targetId: reports.targetId,
+      reason: reports.reason,
+      status: reports.status,
+      resolutionNote: reports.resolutionNote,
+      createdAt: reports.createdAt,
+    })
+    .from(reports)
+    .innerJoin(profiles, eq(reports.reporterId, profiles.userId))
+    .orderBy(desc(reports.createdAt))
+    .limit(40);
+
+  const auditLogs = await db
+    .select({
+      id: adminAuditLogs.id,
+      actorId: adminAuditLogs.actorId,
+      actorName: profiles.fullName,
+      targetUserId: adminAuditLogs.targetUserId,
+      action: adminAuditLogs.action,
+      details: adminAuditLogs.details,
+      createdAt: adminAuditLogs.createdAt,
+    })
+    .from(adminAuditLogs)
+    .innerJoin(profiles, eq(adminAuditLogs.actorId, profiles.userId))
+    .orderBy(desc(adminAuditLogs.createdAt))
+    .limit(50);
+
+  res.json({
+    stats: {
+      totalUsers: allUsers.length,
+      selectedMembers: allUsers.filter((u) => u.membershipStatus === 'selected').length,
+      newcomers: allUsers.filter((u) => u.membershipStatus === 'newcomer').length,
+      suspendedUsers: allUsers.filter((u) => u.isSuspended).length,
+      projectCount,
+      teamCount,
+      resourceCount,
+      playlistCount,
+      communityCount,
+      openReportsCount: openReports.filter((r) => r.status === 'open').length,
+    },
+    users: filteredUsers,
+    reports: openReports,
+    auditLogs,
+  });
+});
+
+const membershipSchema = z.object({
+  membershipStatus: z.enum(['selected', 'newcomer']),
+});
+
+router.post('/users/:id/membership', requireAdmin, asyncHandler(async (req: AuthRequest, res) => {
+  const targetId = parsePositiveIntId(req.params.id);
+  const parsed = membershipSchema.safeParse(req.body);
+  if (!targetId || !parsed.success) {
+    res.status(400).json({ error: 'Invalid user ID or membership status.' });
+    return;
+  }
+  const nextStatus = parsed.data.membershipStatus;
+
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .update(users)
+    .set({ membershipStatus: nextStatus })
+    .where(eq(users.id, targetId));
+
+  await db.insert(adminAuditLogs).values({
+    actorId: req.authUser!.id,
+    targetUserId: targetId,
+    action: nextStatus === 'selected' ? 'GRANT_SELECTED_MEMBER' : 'REVOKE_SELECTED_MEMBER',
+    details: `Changed membership status from ${target.membershipStatus} to ${nextStatus}.`,
+    createdAt: now,
+  });
+
+  if (nextStatus === 'selected') {
+    await db.insert(notifications).values({
+      userId: targetId,
+      type: 'membership',
+      title: 'Welcome to PRIDVIAN Selected Community',
+      body: 'Your Selected Member access is now active across all sections.',
+      linkTab: 'home',
+      isRead: false,
+      createdAt: now,
+    });
+  }
+
+  res.json({ ok: true, membershipStatus: nextStatus });
+}));
+
+const roleSchema = z.object({
+  role: z.enum(['moderator', 'student']),
+});
+
+router.post('/users/:id/role', requireAdmin, asyncHandler(async (req: AuthRequest, res) => {
+  const targetId = parsePositiveIntId(req.params.id);
+  const parsed = roleSchema.safeParse(req.body);
+  if (!targetId || !parsed.success) {
+    res.status(400).json({ error: 'Invalid user ID or role.' });
+    return;
+  }
+  const nextRole = parsed.data.role;
+  if (targetId === req.authUser!.id) {
+    res.status(400).json({ error: 'Cannot change your own administrator role.' });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  if (target.role === 'admin') {
+    res.status(403).json({ error: 'Cannot demote another administrator here.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  await db.update(users).set({ role: nextRole }).where(eq(users.id, targetId));
+  await db.insert(adminAuditLogs).values({
+    actorId: req.authUser!.id,
+    targetUserId: targetId,
+    action: 'UPDATE_USER_ROLE',
+    details: `Updated role from ${target.role} to ${nextRole}.`,
+    createdAt: now,
+  });
+
+  res.json({ ok: true, role: nextRole });
+}));
+
+const suspendSchema = z.object({
+  isSuspended: z.boolean(),
+});
+
+router.post('/users/:id/suspend', requireAdmin, asyncHandler(async (req: AuthRequest, res) => {
+  const targetId = parsePositiveIntId(req.params.id);
+  const parsed = suspendSchema.safeParse(req.body);
+  if (!targetId || !parsed.success) {
+    res.status(400).json({ error: 'Invalid user ID or suspension value.' });
+    return;
+  }
+  const suspend = parsed.data.isSuspended;
+  if (targetId === req.authUser!.id) {
+    res.status(400).json({ error: 'Cannot suspend your own administrator account.' });
+    return;
+  }
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  if (target.role === 'admin') {
+    res.status(403).json({ error: 'Cannot suspend another administrator account here.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  await db.update(users).set({ isSuspended: suspend }).where(eq(users.id, targetId));
+  if (suspend) {
+    await db.delete(sessions).where(eq(sessions.userId, targetId));
+  }
+
+  await db.insert(adminAuditLogs).values({
+    actorId: req.authUser!.id,
+    targetUserId: targetId,
+    action: suspend ? 'SUSPEND_ACCOUNT' : 'UNSUSPEND_ACCOUNT',
+    details: suspend ? 'Suspended account and revoked active sessions.' : 'Restored account access.',
+    createdAt: now,
+  });
+
+  res.json({ ok: true, isSuspended: suspend });
+}));
+
+const resolveReportSchema = z.object({
+  status: z.enum(['resolved', 'dismissed']),
+  removeTarget: z.boolean().optional().default(false),
+  resolutionNote: z.string().trim().max(300).optional().default(''),
+});
+
+router.post('/reports/:id/resolve', asyncHandler(async (req: AuthRequest, res) => {
+  const reportId = parsePositiveIntId(req.params.id);
+  const parsed = resolveReportSchema.safeParse(req.body);
+  if (!reportId || !parsed.success) {
+    res.status(400).json({ error: 'Invalid report ID or resolution payload.' });
+    return;
+  }
+  const { status, removeTarget, resolutionNote } = parsed.data;
+
+  const [report] = await db.select().from(reports).where(eq(reports.id, reportId)).limit(1);
+  if (!report) {
+    res.status(404).json({ error: 'Report not found.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  if (removeTarget && status === 'resolved') {
+    if (report.targetType === 'project') {
+      await db.delete(projects).where(eq(projects.id, report.targetId));
+    } else if (report.targetType === 'resource') {
+      await db.delete(driveResources).where(eq(driveResources.id, report.targetId));
+    } else if (report.targetType === 'message') {
+      await db.delete(messages).where(eq(messages.id, report.targetId));
+    }
+  }
+
+  await db
+    .update(reports)
+    .set({
+      status,
+      reviewedBy: req.authUser!.id,
+      resolutionNote: resolutionNote || (removeTarget ? 'Content removed.' : 'Reviewed by team.'),
+    })
+    .where(eq(reports.id, reportId));
+
+  await db.insert(adminAuditLogs).values({
+    actorId: req.authUser!.id,
+    targetUserId: null,
+    action: 'MODERATE_REPORT',
+    details: `Report #${reportId} (${report.targetType} #${report.targetId}) marked ${status}${removeTarget ? ' + content removed' : ''}.`,
+    createdAt: now,
+  });
+
+  res.json({ ok: true });
+}));
+
+// Student PII (phone, address, DOB, academic marks) is strictly restricted to administrators
+router.get('/users/:id/academic-details', requireAdmin, asyncHandler(async (req: AuthRequest, res) => {
+  const targetId = parsePositiveIntId(req.params.id);
+  if (!targetId) {
+    res.status(400).json({ error: 'Invalid student ID.' });
+    return;
+  }
+  const [targetUser] = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      fullName: profiles.fullName,
+      membershipStatus: users.membershipStatus,
+    })
+    .from(users)
+    .innerJoin(profiles, eq(users.id, profiles.userId))
+    .where(eq(users.id, targetId))
+    .limit(1);
+
+  if (!targetUser) {
+    res.status(404).json({ error: 'Student not found.' });
+    return;
+  }
+
+  const academicDetails = await loadAcademicDetails(targetId);
+  res.json({ student: targetUser, academicDetails });
+}));
+
+export default router;

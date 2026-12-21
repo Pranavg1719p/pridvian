@@ -1,0 +1,11 @@
+# PRIDVIAN Security Notes
+
+- **Password Storage**: Passwords are hashed using Node's `crypto.scrypt` with a unique 16-byte random salt per user and verified using `crypto.timingSafeEqual`. Plaintext passwords are never stored or returned.
+- **Session Management**: Session tokens are 256-bit CSPRNG values hashed with HMAC-SHA256 (`SESSION_SECRET`) or SHA-256 fallback in `sessions`, transmitted via `HttpOnly`, `Secure`, `SameSite=Lax` cookies (and optional in-memory Bearer header, never `localStorage`). Password changes revoke existing sessions.
+- **Supabase Zero-Trust RLS**: Every table in `public` has Row Level Security enabled and all privileges revoked from `PUBLIC`, `anon`, and `authenticated`. All database access runs strictly server-side through the authenticated Express API over SSL.
+- **Server-Side Membership Enforcement**: Protected routes (`/api/*`) and Socket.IO handshakes enforce `canAccessCommunityFeatures(user)`. Newly registered accounts start as `newcomer` and receive `403 Forbidden` regardless of client state.
+- **Admin & PII Protection**: Unauthenticated `/api/auth/demo-preview` is disabled in production. One-time `/api/auth/claim-admin` requires a timing-safe `ADMIN_PASSCODE` match and 12+ character password. Student academic details (phone, address, DOB, marks) are strictly restricted to `admin` (not `moderator`). Every admin/mod action is recorded in `admin_audit_logs`.
+- **Input, URL & Upload Validation**: All route IDs are validated as positive integers; request bodies use `zod`; external URLs are restricted to `http:` / `https:` with strict host allowlists for Drive and YouTube; SVG data URLs are blocked on project thumbnails.
+- **Persistent Serverless Rate Limiting**: Auth and setup endpoints are throttled using a Postgres-backed `rate_limits` table so limits hold across Vercel serverless instances.
+- **Anti-Inflation & Abuse Prevention**: Unique DB constraints prevent duplicate ratings/stars; team capacity and voice room limits are enforced server-side; direct message blocks are enforced on message sends; learning events reject hidden tabs and rapid bursts.
+- **Global Error Safety**: Unhandled errors return generic 500 JSON responses without leaking stack traces or raw database details.

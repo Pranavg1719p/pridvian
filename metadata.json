@@ -1,0 +1,6 @@
+{
+  "name": "PRIDVIAN",
+  "description": "Connect • Collaborate • Grow — A premium student community and collaboration ecosystem for projects, learning playlists, Drive resources, teams, real-time messaging, and voice rooms.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
