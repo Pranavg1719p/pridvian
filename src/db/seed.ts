@@ -20,8 +20,6 @@ import {
   teamMembers,
   teams,
   users,
-  voiceRoomParticipants,
-  voiceRooms,
   youtubePlaylists,
 } from './schema.ts';
 import { defaultPrivacySettings, hashPassword } from '../server/auth.ts';
@@ -719,36 +717,6 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
     },
   ]);
 
-  const [room1, room2] = await db
-    .insert(voiceRooms)
-    .values([
-      {
-        hostId: aryan.id,
-        title: 'ROS2 & Edge Vision Office Hours',
-        topic: 'AI & Robotics',
-        isPublic: true,
-        isActive: true,
-        maxParticipants: 12,
-        createdAt: iso(45),
-      },
-      {
-        hostId: diksha.id,
-        title: 'Design Systems & Accessibility Critique',
-        topic: 'Design Hub',
-        isPublic: true,
-        isActive: true,
-        maxParticipants: 10,
-        createdAt: iso(30),
-      },
-    ])
-    .returning();
-
-  await db.insert(voiceRoomParticipants).values([
-    { roomId: room1.id, userId: aryan.id, isMuted: false, joinedAt: iso(45) },
-    { roomId: room1.id, userId: rohan.id, isMuted: true, joinedAt: iso(20) },
-    { roomId: room2.id, userId: diksha.id, isMuted: false, joinedAt: iso(30) },
-  ]);
-
   await db.insert(notifications).values([
     {
       userId: pranav.id,
@@ -772,8 +740,8 @@ export async function seedDatabaseIfEmpty(): Promise<void> {
       userId: pranav.id,
       type: 'team',
       title: 'Project Zenith sprint room open',
-      body: 'Aryan Sharma started a Robotics sync in Voice Rooms.',
-      linkTab: 'voice-rooms',
+      body: 'Aryan Sharma started a Robotics sync in the community Discord.',
+      linkTab: 'discord',
       isRead: false,
       createdAt: iso(45),
     },

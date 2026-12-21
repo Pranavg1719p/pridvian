@@ -7,7 +7,7 @@ import {
   Home,
   Lock,
   MessageSquare,
-  Mic,
+  Headphones,
   Settings,
   ShieldCheck,
   Trophy,
@@ -40,7 +40,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Home; lockable:
   { id: 'leaderboards', label: 'Leaderboards', icon: Trophy, lockable: true },
   { id: 'teams', label: 'Teams', icon: UsersRound, lockable: true },
   { id: 'messages', label: 'Messages', icon: MessageSquare, lockable: true },
-  { id: 'voice-rooms', label: 'Voice Rooms', icon: Mic, lockable: true },
+  { id: 'discord', label: 'Discord', icon: Headphones, lockable: true },
   { id: 'academic-form', label: 'Student Form', icon: FileSpreadsheet, lockable: false },
   { id: 'settings', label: 'Settings', icon: Settings, lockable: false },
 ];
@@ -235,6 +235,9 @@ export function Sidebar({
             </div>
           </div>
         </button>
+        <div className="text-center text-[10px] text-[#8C7F75] leading-relaxed">
+          Chats reset daily · 12:00 AM IST
+        </div>
       </div>
     </aside>
   );

@@ -6,7 +6,7 @@ export type NavTab =
   | 'explore'
   | 'communities'
   | 'messages'
-  | 'voice-rooms'
+  | 'discord'
   | 'teams'
   | 'projects'
   | 'drive-links'
@@ -225,26 +225,6 @@ export interface MessageItem {
   attachmentLabel: string;
   createdAt: string;
   readByCount?: number;
-}
-
-export interface VoiceParticipant {
-  userId: number;
-  fullName: string;
-  avatarUrl: string;
-  isMuted: boolean;
-  isHost: boolean;
-}
-
-export interface VoiceRoomItem {
-  id: number;
-  hostId: number;
-  hostName: string;
-  title: string;
-  topic: string;
-  isPublic: boolean;
-  maxParticipants: number;
-  participants: VoiceParticipant[];
-  createdAt: string;
 }
 
 export interface NotificationItem {

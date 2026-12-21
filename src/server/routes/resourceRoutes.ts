@@ -240,6 +240,47 @@ router.delete('/drive-links/:id', async (req: AuthRequest, res) => {
   res.json({ ok: true });
 });
 
+router.patch('/drive-links/:id', async (req: AuthRequest, res) => {
+  const rid = parsePositiveIntId(req.params.id);
+  if (!rid) {
+    res.status(400).json({ error: 'Invalid resource ID.' });
+    return;
+  }
+  const [resRow] = await db.select().from(driveResources).where(eq(driveResources.id, rid)).limit(1);
+  if (!resRow) {
+    res.status(404).json({ error: 'Resource not found.' });
+    return;
+  }
+  if (resRow.userId !== req.authUser!.id && !isAdminOrModerator(req.authUser)) {
+    res.status(403).json({ error: 'Only the resource sharer can edit this link.' });
+    return;
+  }
+  const parsed = driveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Provide resource title, description, category, and Drive link.' });
+    return;
+  }
+  const urlCheck = validateGoogleDriveUrl(parsed.data.driveUrl);
+  if (!urlCheck.valid || !urlCheck.normalizedUrl) {
+    res.status(400).json({ error: urlCheck.reason || 'Invalid Google Drive URL.' });
+    return;
+  }
+
+  const [updated] = await db
+    .update(driveResources)
+    .set({
+      title: parsed.data.title,
+      description: parsed.data.description,
+      category: parsed.data.category,
+      driveUrl: urlCheck.normalizedUrl,
+      fileType: parsed.data.fileType,
+    })
+    .where(eq(driveResources.id, rid))
+    .returning();
+
+  res.json({ resource: updated });
+});
+
 // ---------------- YOUTUBE PLAYLISTS & VERIFIABLE LEARNING ----------------
 
 router.get('/playlists', async (req: AuthRequest, res) => {
@@ -349,6 +390,75 @@ router.post('/playlists', async (req: AuthRequest, res) => {
       completedVideos: 0,
     },
   });
+});
+
+router.patch('/playlists/:id', async (req: AuthRequest, res) => {
+  const pid = parsePositiveIntId(req.params.id);
+  if (!pid) {
+    res.status(400).json({ error: 'Invalid playlist ID.' });
+    return;
+  }
+  const [plRow] = await db
+    .select()
+    .from(youtubePlaylists)
+    .where(eq(youtubePlaylists.id, pid))
+    .limit(1);
+  if (!plRow) {
+    res.status(404).json({ error: 'Playlist not found.' });
+    return;
+  }
+  if (plRow.userId !== req.authUser!.id && !isAdminOrModerator(req.authUser)) {
+    res.status(403).json({ error: 'Only the playlist creator can edit this playlist.' });
+    return;
+  }
+  const parsed = playlistSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Complete playlist title, description, topic, and YouTube playlist URL.' });
+    return;
+  }
+  const ytCheck = parseYouTubePlaylistUrl(parsed.data.playlistUrl);
+  if (!ytCheck.valid || !ytCheck.playlistId || !ytCheck.normalizedUrl) {
+    res.status(400).json({ error: ytCheck.reason || 'Invalid YouTube playlist URL.' });
+    return;
+  }
+
+  const [updated] = await db
+    .update(youtubePlaylists)
+    .set({
+      title: parsed.data.title,
+      description: parsed.data.description,
+      topic: parsed.data.topic,
+      playlistUrl: ytCheck.normalizedUrl,
+      youtubePlaylistId: ytCheck.playlistId,
+      videoCount: parsed.data.videoCount,
+    })
+    .where(eq(youtubePlaylists.id, pid))
+    .returning();
+
+  res.json({ playlist: updated });
+});
+
+router.delete('/playlists/:id', async (req: AuthRequest, res) => {
+  const pid = parsePositiveIntId(req.params.id);
+  if (!pid) {
+    res.status(400).json({ error: 'Invalid playlist ID.' });
+    return;
+  }
+  const [plRow] = await db
+    .select()
+    .from(youtubePlaylists)
+    .where(eq(youtubePlaylists.id, pid))
+    .limit(1);
+  if (!plRow) {
+    res.status(404).json({ error: 'Playlist not found.' });
+    return;
+  }
+  if (plRow.userId !== req.authUser!.id && !isAdminOrModerator(req.authUser)) {
+    res.status(403).json({ error: 'Only the playlist creator can delete this playlist.' });
+    return;
+  }
+  await db.delete(youtubePlaylists).where(eq(youtubePlaylists.id, pid));
+  res.json({ ok: true });
 });
 
 router.post('/playlists/:id/save', async (req: AuthRequest, res) => {

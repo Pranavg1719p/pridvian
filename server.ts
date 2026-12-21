@@ -55,8 +55,6 @@ async function startServer() {
 
   app.set('io', io);
 
-  const voiceSocketsByRoom = new Map<number, Map<number, string>>();
-
   io.use(async (socket, next) => {
     try {
       const authToken = socket.handshake.auth?.token;
@@ -113,64 +111,6 @@ async function startServer() {
       }
     });
 
-    socket.on('voice:join-room', (roomId: number) => {
-      if (!Number.isInteger(roomId) || roomId <= 0) return;
-      socket.join(`voice:${roomId}`);
-      if (!voiceSocketsByRoom.has(roomId)) {
-        voiceSocketsByRoom.set(roomId, new Map());
-      }
-      const roomMap = voiceSocketsByRoom.get(roomId)!;
-      const existingPeers = Array.from(roomMap.entries())
-        .filter(([uid]) => uid !== user.id)
-        .map(([uid, sid]) => ({ userId: uid, socketId: sid }));
-
-      roomMap.set(user.id, socket.id);
-      socket.emit('voice:existing-peers', { roomId, peers: existingPeers });
-      socket.to(`voice:${roomId}`).emit('voice:peer-joined', {
-        roomId,
-        userId: user.id,
-        fullName: user.fullName,
-        socketId: socket.id,
-      });
-    });
-
-    socket.on('voice:leave-room', (roomId: number) => {
-      if (!Number.isInteger(roomId) || roomId <= 0) return;
-      socket.leave(`voice:${roomId}`);
-      voiceSocketsByRoom.get(roomId)?.delete(user.id);
-      socket.to(`voice:${roomId}`).emit('voice:peer-left', {
-        roomId,
-        userId: user.id,
-        socketId: socket.id,
-      });
-    });
-
-    socket.on(
-      'voice:signal',
-      (payload: { targetSocketId: string; roomId: number; signal: unknown }) => {
-        if (typeof payload?.targetSocketId === 'string' && payload.targetSocketId) {
-          io.to(payload.targetSocketId).emit('voice:signal', {
-            fromSocketId: socket.id,
-            fromUserId: user.id,
-            roomId: payload.roomId,
-            signal: payload.signal,
-          });
-        }
-      }
-    );
-
-    socket.on('disconnect', () => {
-      for (const [roomId, roomMap] of voiceSocketsByRoom.entries()) {
-        if (roomMap.get(user.id) === socket.id) {
-          roomMap.delete(user.id);
-          socket.to(`voice:${roomId}`).emit('voice:peer-left', {
-            roomId,
-            userId: user.id,
-            socketId: socket.id,
-          });
-        }
-      }
-    });
   });
 
   if (process.env.NODE_ENV !== 'production') {

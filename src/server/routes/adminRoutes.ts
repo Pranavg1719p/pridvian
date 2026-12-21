@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
   adminAuditLogs,
+  appSettings,
   communities,
   driveResources,
   messages,
@@ -25,6 +26,10 @@ import {
   type AuthRequest,
 } from '../auth.ts';
 import { loadAcademicDetails } from './authRoutes.ts';
+import {
+  DISCORD_SETTING_KEY,
+  getDiscordInviteUrlSetting,
+} from './publicConfigRoutes.ts';
 
 const router = Router();
 router.use(requireAuth, requireModeratorOrAdmin);
@@ -98,7 +103,15 @@ router.get('/overview', async (req: AuthRequest, res) => {
     .orderBy(desc(adminAuditLogs.createdAt))
     .limit(50);
 
+  const settingRows = await db
+    .select()
+    .from(appSettings)
+    .where(eq(appSettings.key, DISCORD_SETTING_KEY))
+    .limit(1);
+  const discordInviteUrl = settingRows[0]?.value?.trim() || getDiscordInviteUrlSetting();
+
   res.json({
+    discordInviteUrl,
     stats: {
       totalUsers: allUsers.length,
       selectedMembers: allUsers.filter((u) => u.membershipStatus === 'selected').length,
@@ -325,6 +338,51 @@ router.get('/users/:id/academic-details', requireAdmin, asyncHandler(async (req:
 
   const academicDetails = await loadAcademicDetails(targetId);
   res.json({ student: targetUser, academicDetails });
+}));
+
+// Community Discord invite link (admin-configurable, no redeploy needed)
+router.post('/settings/discord', requireAdmin, asyncHandler(async (req: AuthRequest, res) => {
+  const raw = String(req.body?.discordInviteUrl || '').trim();
+  if (raw.length > 0) {
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+    } catch {
+      res.status(400).json({ error: 'Enter a valid Discord invite URL (https://discord.gg/...).' });
+      return;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const allowedHosts = ['discord.gg', 'discord.com', 'discordapp.com', 'discord.me'];
+    if (
+      !['https:', 'http:'].includes(parsed.protocol) ||
+      !allowedHosts.includes(host) ||
+      parsed.username ||
+      parsed.password
+    ) {
+      res.status(400).json({
+        error: 'Invite URL must be a Discord link like https://discord.gg/your-server.',
+      });
+      return;
+    }
+  }
+
+  await db
+    .insert(appSettings)
+    .values({ key: DISCORD_SETTING_KEY, value: raw })
+    .onConflictDoUpdate({
+      target: appSettings.key,
+      set: { value: raw },
+    });
+
+  await db.insert(adminAuditLogs).values({
+    actorId: req.authUser!.id,
+    targetUserId: null,
+    action: 'UPDATE_DISCORD_INVITE',
+    details: raw ? `Community Discord invite updated.` : 'Community Discord invite cleared.',
+    createdAt: new Date().toISOString(),
+  });
+
+  res.json({ ok: true, discordInviteUrl: raw });
 }));
 
 export default router;

@@ -16,6 +16,7 @@ import type { AcademicDetailsRecord, UserProfile } from '../shared/types';
 import { Avatar } from './Avatar';
 
 interface AdminOverview {
+  discordInviteUrl?: string;
   stats: {
     totalUsers: number;
     selectedMembers: number;
@@ -67,8 +68,11 @@ interface AdminDashboardViewProps {
 export function AdminDashboardView({ user }: AdminDashboardViewProps) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<'users' | 'reports' | 'audit'>('users');
+  const [tab, setTab] = useState<'users' | 'reports' | 'audit' | 'community'>('users');
   const [error, setError] = useState('');
+  const [discordUrl, setDiscordUrl] = useState('');
+  const [discordMsg, setDiscordMsg] = useState('');
+  const [savingDiscord, setSavingDiscord] = useState(false);
   const [inspectedForm, setInspectedForm] = useState<{
     student: { id: number; email: string; fullName: string; membershipStatus: string };
     academicDetails: AcademicDetailsRecord;
@@ -97,6 +101,7 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
         `/api/admin/overview?q=${encodeURIComponent(query)}`
       );
       setData(res);
+      setDiscordUrl(res.discordInviteUrl || '');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load admin console.');
     }
@@ -105,6 +110,24 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
   useEffect(() => {
     load();
   }, []);
+
+  const saveDiscordInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDiscordMsg('');
+    setSavingDiscord(true);
+    try {
+      await apiFetch('/api/admin/settings/discord', {
+        method: 'POST',
+        body: JSON.stringify({ discordInviteUrl: discordUrl.trim() }),
+      });
+      setDiscordMsg('Saved! The Discord button is now live across the app.');
+      await load();
+    } catch (err) {
+      setDiscordMsg(err instanceof Error ? err.message : 'Unable to save Discord invite URL.');
+    } finally {
+      setSavingDiscord(false);
+    }
+  };
 
   const setMembership = async (userId: number, membershipStatus: 'selected' | 'newcomer') => {
     await apiFetch(`/api/admin/users/${userId}/membership`, {
@@ -193,6 +216,7 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
             { id: 'users' as const, label: 'Members & Selection' },
             { id: 'reports' as const, label: `Reports (${data?.stats.openReportsCount || 0})` },
             { id: 'audit' as const, label: 'Audit Logs' },
+            { id: 'community' as const, label: 'Community' },
           ].map((t) => (
             <button
               key={t.id}
@@ -392,6 +416,64 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* COMMUNITY SETTINGS */}
+      {tab === 'community' && (
+        <div className="rounded-2xl p-5 bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.08] space-y-4 max-w-2xl">
+          <div>
+            <h2 className="font-display font-semibold text-base text-[#F8FAFC]">
+              Community Discord Invite
+            </h2>
+            <p className="text-xs text-[#B8ABA0] mt-1 leading-relaxed">
+              Paste your Discord server invite link. It powers the “Join Discord” buttons in the
+              sidebar, home page, and Discord hub for every member. Voice Rooms have been replaced
+              by Discord.
+            </p>
+          </div>
+          <form onSubmit={saveDiscordInvite} className="space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-[#B8ABA0] mb-1">
+                Discord Invite URL
+              </label>
+              <input
+                type="url"
+                value={discordUrl}
+                onChange={(e) => setDiscordUrl(e.target.value)}
+                placeholder="https://discord.gg/your-server"
+                className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
+              />
+              <div className="text-[11px] text-[#8C7F75] mt-1">
+                Leave empty to clear the invite link. Only discord.gg / discord.com links are
+                accepted.
+              </div>
+            </div>
+            {discordMsg && (
+              <div className="p-3 rounded-xl bg-[#F59E08]/10 border border-[#F59E08]/35 text-xs text-[#FDE68A]">
+                {discordMsg}
+              </div>
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={savingDiscord}
+                className="px-4 py-2 rounded-xl bg-[#F59E08] text-[#140D07] text-xs font-semibold hover:bg-[#FF6B00] disabled:opacity-60"
+              >
+                {savingDiscord ? 'Saving...' : 'Save Discord Invite'}
+              </button>
+              {discordUrl && (
+                <a
+                  href={discordUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2 rounded-xl bg-[#15100C]/85 border border-white/[0.1] text-xs text-[#F8FAFC] hover:border-[#5865F2]/50"
+                >
+                  Test invite link
+                </a>
+              )}
+            </div>
+          </form>
         </div>
       )}
 

@@ -24,7 +24,7 @@ Never commit `.env`, `firebase-applet-config.json`, or any API/database keys to 
 
 - `vercel.json` builds the Vite frontend into `dist/`, serves all `/api/*` requests through `api/index.ts` (Express on Node.js Fluid Compute), and pins execution to `dub1` (closest to Supabase `eu-west-1`).
 - Security headers (`HSTS`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) are applied automatically.
-- Messaging and Voice Rooms automatically fall back to lightweight REST polling on Vercel serverless (no persistent Socket.IO server required).
+- Messaging automatically falls back to lightweight REST polling on Vercel serverless (no persistent Socket.IO server required) and auto-resets daily at 12:00 AM IST. Voice Rooms have been replaced by the Discord Community hub — set the invite link in Admin Panel → Community or via `DISCORD_INVITE_URL`.
 
 ## 4. Local Run
 

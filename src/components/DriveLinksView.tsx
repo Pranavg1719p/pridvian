@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Flag,
   HardDrive,
+  Pencil,
   Plus,
   Search,
   Star,
@@ -43,6 +44,7 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -67,28 +69,64 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
     load();
   }, [category, sort]);
 
+  const resetForm = () => {
+    setTitle('');
+    setDescription('');
+    setNewCategory('Roadmaps');
+    setDriveUrl('');
+    setFileType('Folder');
+    setFormError('');
+    setEditingId(null);
+  };
+
+  const openCreate = () => {
+    resetForm();
+    setShowAdd(true);
+  };
+
+  const openEdit = (r: DriveResourceItem) => {
+    setEditingId(r.id);
+    setTitle(r.title);
+    setDescription(r.description);
+    setNewCategory(r.category);
+    setDriveUrl(r.driveUrl);
+    setFileType(r.fileType);
+    setFormError('');
+    setShowAdd(true);
+  };
+
+  const closeModal = () => {
+    setShowAdd(false);
+    resetForm();
+  };
+
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
     setFormError('');
     try {
-      await apiFetch('/api/drive-links', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          description,
-          category: newCategory,
-          driveUrl,
-          fileType,
-        }),
+      const payload = JSON.stringify({
+        title,
+        description,
+        category: newCategory,
+        driveUrl,
+        fileType,
       });
-      setTitle('');
-      setDescription('');
-      setDriveUrl('');
-      setShowAdd(false);
+      if (editingId) {
+        await apiFetch(`/api/drive-links/${editingId}`, { method: 'PATCH', body: payload });
+      } else {
+        await apiFetch('/api/drive-links', { method: 'POST', body: payload });
+      }
+      closeModal();
       await load();
       onChanged();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to add Drive link.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : editingId
+            ? 'Unable to update Drive link.'
+            : 'Unable to add Drive link.'
+      );
     }
   };
 
@@ -122,8 +160,9 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
     setTimeout(() => setCopiedId(null), 1600);
   };
 
-  const handleDelete = async (id: number) => {
-    await apiFetch(`/api/drive-links/${id}`, { method: 'DELETE' });
+  const handleDelete = async (r: DriveResourceItem) => {
+    if (!window.confirm(`Delete "${r.title}" from Drive Links? This cannot be undone.`)) return;
+    await apiFetch(`/api/drive-links/${r.id}`, { method: 'DELETE' });
     await load();
     onChanged();
   };
@@ -137,13 +176,14 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
             <span>Drive Links</span>
           </h1>
           <p className="text-sm text-[#B8ABA0] mt-0.5">
-            Curated study roadmaps, engineering notes, research packs, and coding guides.
+            Curated study roadmaps, engineering notes, research packs, and coding guides
+            <span className="text-[#F59E08]"> · {resources.length} resources</span>
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setShowAdd(true)}
+          onClick={openCreate}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F59E08] hover:bg-[#FF6B00] text-[#140D07] font-semibold text-xs self-start md:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -232,7 +272,12 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                         {r.title}
                       </h2>
                       <div className="text-[11px] text-[#B8ABA0]">
-                        {r.category} · {r.fileType}
+                        {r.category} · {r.fileType} ·{' '}
+                        {new Date(r.createdAt).toLocaleDateString([], {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
                       </div>
                     </div>
                   </div>
@@ -305,14 +350,26 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                   </button>
 
                   {(r.userId === user.userId || user.role !== 'student') && (
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(r.id)}
-                      aria-label={`Delete ${r.title}`}
-                      className="p-2 rounded-xl text-[#F87171] hover:bg-[#EF4444]/15"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(r)}
+                        aria-label={`Edit ${r.title}`}
+                        title="Edit resource"
+                        className="p-2 rounded-xl text-[#B8ABA0] hover:text-[#F59E08] hover:bg-[#F59E08]/10"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r)}
+                        aria-label={`Delete ${r.title}`}
+                        title="Delete resource"
+                        className="p-2 rounded-xl text-[#F87171] hover:bg-[#EF4444]/15"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -327,11 +384,11 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
           <div className="w-full max-w-md rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <h2 className="font-display font-bold text-base text-[#F8FAFC]">
-                Share Google Drive Resource
+                {editingId ? 'Edit Drive Resource' : 'Share Google Drive Resource'}
               </h2>
               <button
                 type="button"
-                onClick={() => setShowAdd(false)}
+                onClick={closeModal}
                 className="p-1.5 rounded-lg text-[#B8ABA0]"
               >
                 <X className="w-4 h-4" />
@@ -348,11 +405,15 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Distributed Systems Notes 2026"
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
+                <div className="text-right text-[10px] text-[#8C7F75] mt-0.5 tabular-nums">
+                  {title.length}/120
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -399,16 +460,20 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                 <textarea
                   required
                   rows={3}
+                  maxLength={600}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="What is included and who will benefit most?"
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
+                <div className="text-right text-[10px] text-[#8C7F75] mt-0.5 tabular-nums">
+                  {description.length}/600
+                </div>
               </div>
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAdd(false)}
+                  onClick={closeModal}
                   className="px-4 py-2 rounded-xl bg-[#1C1510]/75 backdrop-blur-md text-xs font-medium text-[#B8ABA0]"
                 >
                   Cancel
@@ -417,7 +482,7 @@ export function DriveLinksView({ user, onReportItem, onChanged }: DriveLinksView
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-[#F59E08] text-[#140D07] text-xs font-semibold hover:bg-[#FF6B00]"
                 >
-                  Share Resource
+                  {editingId ? 'Save Changes' : 'Share Resource'}
                 </button>
               </div>
             </form>

@@ -376,35 +376,6 @@ export const messages = pgTable(
   (t) => [index('idx_messages_conv').on(t.conversationId)]
 );
 
-export const voiceRooms = pgTable('voice_rooms', {
-  id: serial('id').primaryKey(),
-  hostId: integer('host_id')
-    .notNull()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  title: text('title').notNull(),
-  topic: text('topic').notNull(),
-  isPublic: boolean('is_public').notNull().default(true),
-  isActive: boolean('is_active').notNull().default(true),
-  maxParticipants: integer('max_participants').notNull().default(12),
-  createdAt: text('created_at').notNull(),
-});
-
-export const voiceRoomParticipants = pgTable(
-  'voice_room_participants',
-  {
-    id: serial('id').primaryKey(),
-    roomId: integer('room_id')
-      .notNull()
-      .references(() => voiceRooms.id, { onDelete: 'cascade' }),
-    userId: integer('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    isMuted: boolean('is_muted').notNull().default(false),
-    joinedAt: text('joined_at').notNull(),
-  },
-  (t) => [uniqueIndex('uq_voice_participant').on(t.roomId, t.userId)]
-);
-
 export const notifications = pgTable(
   'notifications',
   {

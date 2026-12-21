@@ -4,10 +4,12 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
+  Pencil,
   Play,
   Plus,
   Search,
   ShieldAlert,
+  Trash2,
   UserPlus,
   X,
   Youtube,
@@ -42,6 +44,7 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
   const [activeWatchSeconds, setActiveWatchSeconds] = useState(0);
   const [trackingMessage, setTrackingMessage] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -130,29 +133,73 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
     }
   };
 
+  const resetForm = () => {
+    setTitle('');
+    setDescription('');
+    setNewTopic('AI & Machine Learning');
+    setPlaylistUrl('');
+    setVideoCount(20);
+    setFormError('');
+    setEditingId(null);
+  };
+
+  const openCreate = () => {
+    resetForm();
+    setShowAdd(true);
+  };
+
+  const openEdit = (pl: PlaylistItem) => {
+    setEditingId(pl.id);
+    setTitle(pl.title);
+    setDescription(pl.description);
+    setNewTopic(TOPICS.includes(pl.topic) && pl.topic !== 'all' ? pl.topic : 'AI & Machine Learning');
+    setPlaylistUrl(pl.playlistUrl);
+    setVideoCount(pl.videoCount);
+    setFormError('');
+    setShowAdd(true);
+  };
+
+  const closeModal = () => {
+    setShowAdd(false);
+    resetForm();
+  };
+
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
     setFormError('');
     try {
-      await apiFetch('/api/playlists', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          description,
-          topic: newTopic,
-          playlistUrl,
-          videoCount: Number(videoCount),
-        }),
+      const payload = JSON.stringify({
+        title,
+        description,
+        topic: newTopic,
+        playlistUrl,
+        videoCount: Number(videoCount),
       });
-      setTitle('');
-      setDescription('');
-      setPlaylistUrl('');
-      setShowAdd(false);
+      if (editingId) {
+        await apiFetch(`/api/playlists/${editingId}`, { method: 'PATCH', body: payload });
+      } else {
+        await apiFetch('/api/playlists', { method: 'POST', body: payload });
+      }
+      closeModal();
       await load();
       onChanged();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to add playlist.');
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : editingId
+            ? 'Unable to update playlist.'
+            : 'Unable to add playlist.'
+      );
     }
+  };
+
+  const handleDelete = async (pl: PlaylistItem) => {
+    if (!window.confirm(`Delete playlist "${pl.title}"? This cannot be undone.`)) return;
+    await apiFetch(`/api/playlists/${pl.id}`, { method: 'DELETE' });
+    if (activePlaylist?.id === pl.id) setActivePlaylist(null);
+    await load();
+    onChanged();
   };
 
   const toggleSave = async (id: number) => {
@@ -180,13 +227,14 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
             <span>YouTube Playlists</span>
           </h1>
           <p className="text-sm text-[#B8ABA0] mt-0.5">
-            Curated study playlists embedded cleanly inside PRIDVIAN with verifiable active learning.
+            Curated study playlists embedded cleanly inside PRIDVIAN with verifiable active learning
+            <span className="text-[#F59E08]"> · {playlists.length} playlists</span>
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => setShowAdd(true)}
+          onClick={openCreate}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#F59E08] hover:bg-[#FF6B00] text-[#140D07] font-semibold text-xs self-start md:self-auto"
         >
           <Plus className="w-4 h-4" />
@@ -315,6 +363,10 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
             <div key={i} className="h-64 rounded-2xl bg-[#1C1510]/55 backdrop-blur-md animate-pulse" />
           ))}
         </div>
+      ) : playlists.length === 0 ? (
+        <div className="p-10 rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.08] text-center text-sm text-[#B8ABA0]">
+          No playlists found. Share a study playlist to get started.
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {playlists.map((pl) => (
@@ -346,6 +398,14 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
                     <span className="tabular-nums">
                       {pl.videoCount} videos · {pl.completedVideos} completed
                     </span>
+                  </div>
+                  <div className="text-[10.5px] text-[#8C7F75]">
+                    Added{' '}
+                    {new Date(pl.createdAt).toLocaleDateString([], {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
                   </div>
                   <h3 className="font-display font-bold text-base text-[#F8FAFC]">{pl.title}</h3>
                   <p className="text-xs text-[#D1D5DB] line-clamp-2">{pl.description}</p>
@@ -391,6 +451,28 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
                   >
                     Watch
                   </button>
+                  {(pl.userId === user.userId || user.role !== 'student') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(pl)}
+                        aria-label={`Edit ${pl.title}`}
+                        title="Edit playlist"
+                        className="p-2 rounded-xl bg-[#15100C]/85 border border-white/[0.08] text-[#B8ABA0] hover:text-[#F59E08]"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(pl)}
+                        aria-label={`Delete ${pl.title}`}
+                        title="Delete playlist"
+                        className="p-2 rounded-xl bg-[#15100C]/85 border border-white/[0.08] text-[#F87171] hover:bg-[#EF4444]/15"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -404,11 +486,11 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
           <div className="w-full max-w-md rounded-3xl bg-[#15100C]/85 border border-[#F59E08]/25 shadow-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <h2 className="font-display font-bold text-base text-[#F8FAFC]">
-                Add YouTube Playlist
+                {editingId ? 'Edit YouTube Playlist' : 'Add YouTube Playlist'}
               </h2>
               <button
                 type="button"
-                onClick={() => setShowAdd(false)}
+                onClick={closeModal}
                 className="p-1.5 rounded-lg text-[#B8ABA0]"
               >
                 <X className="w-4 h-4" />
@@ -427,11 +509,15 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Neural Networks: Zero to Hero"
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
+                <div className="text-right text-[10px] text-[#8C7F75] mt-0.5 tabular-nums">
+                  {title.length}/120
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -476,16 +562,20 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
                 <textarea
                   required
                   rows={3}
+                  maxLength={600}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Summarize what students will learn..."
                   className="w-full px-3.5 py-2 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC]"
                 />
+                <div className="text-right text-[10px] text-[#8C7F75] mt-0.5 tabular-nums">
+                  {description.length}/600
+                </div>
               </div>
               <div className="pt-2 flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowAdd(false)}
+                  onClick={closeModal}
                   className="px-4 py-2 rounded-xl bg-[#1C1510]/75 backdrop-blur-md text-xs font-medium text-[#B8ABA0]"
                 >
                   Cancel
@@ -494,7 +584,7 @@ export function PlaylistsView({ user, onToggleHideWatchStats, onChanged }: Playl
                   type="submit"
                   className="px-5 py-2 rounded-xl bg-[#F59E08] text-[#140D07] text-xs font-semibold hover:bg-[#FF6B00]"
                 >
-                  Share Playlist
+                  {editingId ? 'Save Changes' : 'Share Playlist'}
                 </button>
               </div>
             </form>

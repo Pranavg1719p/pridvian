@@ -10,8 +10,8 @@ import {
   Flame,
   FolderGit2,
   HardDrive,
+  Headphones,
   Lock,
-  Mic,
   Play,
   Star,
   Trophy,
@@ -77,6 +77,7 @@ interface HomeDashboardProps {
   onOpenCreateTeam: () => void;
   onOpenDirectMessage: (userId: number) => void;
   onToggleHideWatchStats?: () => void;
+  discordInviteUrl?: string;
 }
 
 export function HomeDashboard({
@@ -91,6 +92,7 @@ export function HomeDashboard({
   onOpenCreateTeam,
   onOpenDirectMessage,
   onToggleHideWatchStats,
+  discordInviteUrl,
 }: HomeDashboardProps) {
   const [lbTab, setLbTab] = useState<
     'bestProjects' | 'topLearners' | 'topTeamBuilders' | 'topContributors'
@@ -286,6 +288,45 @@ export function HomeDashboard({
             </div>
           </div>
         </section>
+
+        {/* Discord Community Quick Banner */}
+        {!isLocked && (
+          <section className="rounded-2xl px-4 py-3.5 bg-gradient-to-r from-[#5865F2]/15 via-[#1C1510]/80 to-[#1C1510]/60 border border-[#5865F2]/30 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#5865F2]/20 border border-[#5865F2]/35 flex items-center justify-center shrink-0">
+                <Headphones className="w-4.5 h-4.5 text-[#A5B4FC]" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-[#F8FAFC]">
+                  Voice Rooms have moved to Discord
+                </div>
+                <p className="text-[11px] text-[#B8ABA0] truncate">
+                  Free unlimited voice chat, study rooms & instant community help.
+                </p>
+              </div>
+            </div>
+            {discordInviteUrl ? (
+              <a
+                href={discordInviteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <span>Join Discord</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSelectTab('discord')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F59E08] hover:bg-[#FF6B00] text-[#140D07] text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                <span>Open Discord Hub</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </section>
+        )}
 
         {/* FEATURED COMMUNITIES — Exact 3-Column Frosted Glass Cards with Full-Width Amber Join Buttons */}
         <section className="space-y-3">
@@ -825,12 +866,12 @@ export function HomeDashboard({
           </div>
         </div>
 
-        {/* Trending & Live Voice Rooms */}
+        {/* Trending & Community */}
         <div className="rounded-2xl p-4 pridvian-glass space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="font-display font-semibold text-sm text-[#F8FAFC] flex items-center gap-1.5">
               <Flame className="w-4 h-4 text-[#F59E08]" />
-              <span>Trending & Rooms</span>
+              <span>Trending & Community</span>
             </h3>
             <button
               type="button"
@@ -866,14 +907,26 @@ export function HomeDashboard({
             ))}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onSelectTab('voice-rooms')}
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-[#F59E08]/20"
-          >
-            <Mic className="w-3.5 h-3.5" />
-            <span>Join Voice Rooms</span>
-          </button>
+          {discordInviteUrl ? (
+            <a
+              href={discordInviteUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#5865F2] to-[#7C8CFF] hover:brightness-110 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-[#5865F2]/20"
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Join Discord Community</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onSelectTab('discord')}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-md shadow-[#F59E08]/20"
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Join Discord Community</span>
+            </button>
+          )}
         </div>
       </aside>
     </div>

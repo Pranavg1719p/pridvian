@@ -9,7 +9,7 @@ PRIDVIAN is a full-stack student community and collaboration platform for discov
 - **Projects & Star Ratings**: Create, edit, and delete projects, upload thumbnails, post project updates, submit constructive feedback, and leave verified 1–5 star ratings.
 - **Drive Links & YouTube Playlists**: URL-validated Google Drive resource sharing with helpful stars and bookmarks, plus embedded YouTube playlists with genuine active-tab engagement tracking and privacy opt-out controls.
 - **Student Academic Profile Form**: Comprehensive record storage for personal info, 10th and 12th board marks, competitive exams, college academics, and career goals persisted in Supabase (PostgreSQL).
-- **Teams, Messaging & Voice Rooms**: Team creation with role assignments, applications/approvals, team workspaces, real-time messaging (Socket.IO locally, REST polling on Vercel serverless), and WebRTC peer-to-peer Voice Rooms.
+- **Teams, Messaging & Discord Community**: Team creation with role assignments, applications/approvals, team workspaces, real-time messaging (Socket.IO locally, REST polling on Vercel serverless, auto-reset daily at 12:00 AM IST), and a Discord Community hub for free voice rooms and chat.
 - **Administrator & Moderator Panel**: User search, Selected Member grants/revocations, moderator role management, report moderation, account suspension, admin-only student academic record review, and audit logs.
 
 ## Tech Stack

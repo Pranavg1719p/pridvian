@@ -28,7 +28,7 @@ import { PlaylistsView } from './components/PlaylistsView';
 import { LeaderboardsView } from './components/LeaderboardsView';
 import { TeamsView } from './components/TeamsView';
 import { MessagesView } from './components/MessagesView';
-import { VoiceRoomsView } from './components/VoiceRoomsView';
+import { DiscordView } from './components/DiscordView';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AcademicFormView } from './components/AcademicFormView';
@@ -52,6 +52,7 @@ export default function App() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [socket, setSocket] = useState<Socket | null>(null);
+  const [discordInviteUrl, setDiscordInviteUrl] = useState('');
 
   // Deep-link states
   const [openProjectId, setOpenProjectId] = useState<number | null>(null);
@@ -96,6 +97,19 @@ export default function App() {
       // Server enforces 403 for newcomers; ignore if not selected
     }
   }, [user]);
+
+  // Public config (Discord invite link) — safe to load before auth
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ discordInviteUrl?: string }>('/api/public-config')
+      .then((res) => {
+        if (active && res.discordInviteUrl) setDiscordInviteUrl(res.discordInviteUrl);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Initial session hydration — never auto-login into demo accounts
   useEffect(() => {
@@ -322,6 +336,7 @@ export default function App() {
               onOpenCreateTeam={handleOpenCreateTeam}
               onOpenDirectMessage={handleOpenDirectMessage}
               onToggleHideWatchStats={handleToggleHideWatchStats}
+              discordInviteUrl={discordInviteUrl}
             />
           )}
 
@@ -399,8 +414,8 @@ export default function App() {
             />
           )}
 
-          {!showNewcomerOverlay && activeTab === 'voice-rooms' && (
-            <VoiceRoomsView user={user} socket={socket} />
+          {!showNewcomerOverlay && activeTab === 'discord' && (
+            <DiscordView user={user} inviteUrl={discordInviteUrl} />
           )}
 
           {activeTab === 'academic-form' && (
@@ -428,6 +443,10 @@ export default function App() {
           {activeTab === 'admin' && (user.role === 'admin' || user.role === 'moderator') && (
             <AdminDashboardView user={user} />
           )}
+
+          <footer className="mt-8 pb-2 text-center text-[10.5px] text-[#8C7F75]">
+            PRIDVIAN v1.0 · Built for student builders · Chats auto-reset daily at 12:00 AM IST
+          </footer>
         </main>
       </div>
 
