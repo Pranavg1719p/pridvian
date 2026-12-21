@@ -3,6 +3,7 @@ import { count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
+  academicDetails,
   adminAuditLogs,
   appSettings,
   communities,
@@ -13,6 +14,7 @@ import {
   projects,
   reports,
   sessions,
+  supportTickets,
   teams,
   users,
   youtubePlaylists,
@@ -45,6 +47,7 @@ router.get('/overview', async (req: AuthRequest, res) => {
       membershipStatus: users.membershipStatus,
       isSuspended: users.isSuspended,
       isOnline: users.isOnline,
+      lastSeenAt: users.lastSeenAt,
       createdAt: users.createdAt,
       fullName: profiles.fullName,
       avatarUrl: profiles.avatarUrl,
@@ -65,13 +68,39 @@ router.get('/overview', async (req: AuthRequest, res) => {
       )
     : allUsers;
 
-  const [{ value: projectCount }] = await db.select({ value: count() }).from(projects);
-  const [{ value: teamCount }] = await db.select({ value: count() }).from(teams);
-  const [{ value: resourceCount }] = await db.select({ value: count() }).from(driveResources);
-  const [{ value: playlistCount }] = await db.select({ value: count() }).from(youtubePlaylists);
-  const [{ value: communityCount }] = await db.select({ value: count() }).from(communities);
+  const [
+    allProjects,
+    allTeams,
+    allResources,
+    allPlaylists,
+    allCommunities,
+    reportRows,
+    messageCountRows,
+    supportRows,
+    academicRows,
+  ] = await Promise.all([
+    db
+      .select({ id: projects.id, category: projects.category, createdAt: projects.createdAt })
+      .from(projects),
+    db.select({ id: teams.id, category: teams.category, createdAt: teams.createdAt }).from(teams),
+    db
+      .select({
+        id: driveResources.id,
+        category: driveResources.category,
+        createdAt: driveResources.createdAt,
+      })
+      .from(driveResources),
+    db
+      .select({ id: youtubePlaylists.id, topic: youtubePlaylists.topic, createdAt: youtubePlaylists.createdAt })
+      .from(youtubePlaylists),
+    db.select({ id: communities.id }).from(communities),
+    db.select({ status: reports.status }).from(reports),
+    db.select({ value: count() }).from(messages),
+    db.select({ status: supportTickets.status }).from(supportTickets),
+    db.select({ userId: academicDetails.userId }).from(academicDetails),
+  ]);
 
-  const openReports = await db
+  const reportList = await db
     .select({
       id: reports.id,
       reporterId: reports.reporterId,
@@ -86,7 +115,7 @@ router.get('/overview', async (req: AuthRequest, res) => {
     .from(reports)
     .innerJoin(profiles, eq(reports.reporterId, profiles.userId))
     .orderBy(desc(reports.createdAt))
-    .limit(40);
+    .limit(60);
 
   const auditLogs = await db
     .select({
@@ -110,22 +139,113 @@ router.get('/overview', async (req: AuthRequest, res) => {
     .limit(1);
   const discordInviteUrl = settingRows[0]?.value?.trim() || getDiscordInviteUrlSetting();
 
+  // ---- Analytics for the admin dashboard charts ----
+  const now = new Date();
+  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayBuckets = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (6 - i))
+    );
+    return {
+      date: d.toISOString().slice(0, 10),
+      label: dayLabels[d.getUTCDay()],
+      count: 0,
+      projects: 0,
+      teams: 0,
+      resources: 0,
+      playlists: 0,
+    };
+  });
+  const bucketByDate = new Map(dayBuckets.map((b) => [b.date, b]));
+
+  for (const u of allUsers) {
+    const bucket = bucketByDate.get(String(u.createdAt).slice(0, 10));
+    if (bucket) bucket.count += 1;
+  }
+  for (const row of allProjects) {
+    const bucket = bucketByDate.get(String(row.createdAt).slice(0, 10));
+    if (bucket) bucket.projects += 1;
+  }
+  for (const row of allTeams) {
+    const bucket = bucketByDate.get(String(row.createdAt).slice(0, 10));
+    if (bucket) bucket.teams += 1;
+  }
+  for (const row of allResources) {
+    const bucket = bucketByDate.get(String(row.createdAt).slice(0, 10));
+    if (bucket) bucket.resources += 1;
+  }
+  for (const row of allPlaylists) {
+    const bucket = bucketByDate.get(String(row.createdAt).slice(0, 10));
+    if (bucket) bucket.playlists += 1;
+  }
+
+  const countBy = <T,>(rows: T[], keyFn: (row: T) => string) => {
+    const map = new Map<string, number>();
+    for (const row of rows) {
+      const key = (keyFn(row) || 'Uncategorized').trim() || 'Uncategorized';
+      map.set(key, (map.get(key) || 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value);
+  };
+
+  const selectedMembers = allUsers.filter((u) => u.membershipStatus === 'selected').length;
+  const newcomers = allUsers.filter((u) => u.membershipStatus === 'newcomer').length;
+  const suspendedUsers = allUsers.filter((u) => u.isSuspended).length;
+  const onlineUsers = allUsers.filter((u) => u.isOnline).length;
+  const active24h = allUsers.filter((u) => {
+    const t = new Date(u.lastSeenAt).getTime();
+    return !Number.isNaN(t) && now.getTime() - t <= 24 * 60 * 60 * 1000;
+  }).length;
+
+  const openReportsCount = reportRows.filter((r) => r.status === 'open').length;
+  const resolvedReportsCount = reportRows.filter((r) => r.status === 'resolved').length;
+  const dismissedReportsCount = reportRows.filter((r) => r.status === 'dismissed').length;
+  const openSupportCount = supportRows.filter(
+    (s) => String(s.status || '').toLowerCase() === 'open'
+  ).length;
+
   res.json({
     discordInviteUrl,
     stats: {
       totalUsers: allUsers.length,
-      selectedMembers: allUsers.filter((u) => u.membershipStatus === 'selected').length,
-      newcomers: allUsers.filter((u) => u.membershipStatus === 'newcomer').length,
-      suspendedUsers: allUsers.filter((u) => u.isSuspended).length,
-      projectCount,
-      teamCount,
-      resourceCount,
-      playlistCount,
-      communityCount,
-      openReportsCount: openReports.filter((r) => r.status === 'open').length,
+      selectedMembers,
+      newcomers,
+      suspendedUsers,
+      onlineUsers,
+      active24h,
+      projectCount: allProjects.length,
+      teamCount: allTeams.length,
+      resourceCount: allResources.length,
+      playlistCount: allPlaylists.length,
+      communityCount: allCommunities.length,
+      openReportsCount,
+      resolvedReportsCount,
+      dismissedReportsCount,
+      totalReportsCount: reportRows.length,
+      messageCount: messageCountRows[0]?.value ?? 0,
+      openSupportCount,
+      totalSupportCount: supportRows.length,
+      academicFormsCount: academicRows.length,
     },
+    charts: {
+      signupsByDay: dayBuckets.map((b) => ({ date: b.date, label: b.label, count: b.count })),
+      contentByDay: dayBuckets.map((b) => ({
+        date: b.date,
+        label: b.label,
+        projects: b.projects,
+        teams: b.teams,
+        resources: b.resources,
+        playlists: b.playlists,
+      })),
+      projectsByCategory: countBy(allProjects, (r) => r.category),
+      resourcesByCategory: countBy(allResources, (r) => r.category),
+      playlistsByTopic: countBy(allPlaylists, (r) => r.topic),
+    },
+    recentUsers: allUsers.slice(0, 6),
     users: filteredUsers,
-    reports: openReports,
+    reports: reportList,
     auditLogs,
   });
 });
