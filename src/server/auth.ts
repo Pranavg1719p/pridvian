@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { NextFunction, Request, Response } from 'express';
 import { eq, sql } from 'drizzle-orm';
-import type { DecodedIdToken } from 'firebase-admin/auth';
+import type { DecodedIdToken } from '../lib/firebase-admin.ts';
 import { db } from '../db/index.ts';
 import { profiles, rateLimits, sessions, users } from '../db/schema.ts';
 import { adminAuth } from '../lib/firebase-admin.ts';
