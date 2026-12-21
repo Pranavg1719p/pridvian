@@ -266,7 +266,6 @@ export default function App() {
   const isProtectedTab =
     activeTab !== 'academic-form' &&
     activeTab !== 'profile' &&
-    activeTab !== 'settings' &&
     activeTab !== 'admin';
   const showNewcomerOverlay = isLocked && isProtectedTab;
 
@@ -287,30 +286,58 @@ export default function App() {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_60%_38%,rgba(245,158,8,0.22),transparent_62%)]" />
       </div>
 
-      <Sidebar
-        user={user}
-        activeTab={activeTab}
-        unreadMessages={unreadMessages}
-        isLocked={isLocked}
-        mobileOpen={mobileMenuOpen}
-        onCloseMobile={() => setMobileMenuOpen(false)}
-        onSelectTab={(t) => setActiveTab(t)}
-        onOpenCreateTeam={handleOpenCreateTeam}
-      />
+      {!isLocked && (
+        <Sidebar
+          user={user}
+          activeTab={activeTab}
+          unreadMessages={unreadMessages}
+          isLocked={isLocked}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          onSelectTab={(t) => setActiveTab(t)}
+          onOpenCreateTeam={handleOpenCreateTeam}
+        />
+      )}
 
       <div className="flex-1 flex flex-col min-w-0 h-full relative z-10">
-        <TopBar
-          user={user}
-          unreadNotifications={unreadNotifications}
-          notifications={notifications}
-          isLocked={isLocked}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          onOpenSearch={() => setSearchOpen(true)}
-          onSelectTab={(t) => setActiveTab(t)}
-          onMarkAllRead={handleMarkAllNotificationsRead}
-          onOpenAuthModal={() => setAuthModalOpen(true)}
-          onLogout={handleLogout}
-        />
+        {isLocked ? (
+          <header className="h-16 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-white/[0.07] bg-[#14100D]/70 backdrop-blur-md shrink-0 relative z-30">
+            <span className="font-display font-bold text-lg sm:text-xl tracking-tight text-[#F8FAFC]">
+              Pridvian
+            </span>
+            <div className="flex items-center gap-2">
+              {activeTab !== 'home' && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('home')}
+                  className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-medium text-[#F8FAFC] transition-colors"
+                >
+                  Back
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-3.5 py-2 rounded-xl bg-[#EF4444]/15 hover:bg-[#EF4444]/25 border border-[#EF4444]/30 text-xs font-semibold text-[#FCA5A5] transition-colors"
+              >
+                Logout
+              </button>
+            </div>
+          </header>
+        ) : (
+          <TopBar
+            user={user}
+            unreadNotifications={unreadNotifications}
+            notifications={notifications}
+            isLocked={isLocked}
+            onOpenMobileMenu={() => setMobileMenuOpen(true)}
+            onOpenSearch={() => setSearchOpen(true)}
+            onSelectTab={(t) => setActiveTab(t)}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onOpenAuthModal={() => setAuthModalOpen(true)}
+            onLogout={handleLogout}
+          />
+        )}
 
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6 relative">
           {/* Render HomeDashboard behind overlay if Newcomer is on any protected tab */}
@@ -427,7 +454,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'settings' && (
+          {!showNewcomerOverlay && activeTab === 'settings' && (
             <SettingsView user={user} onUserUpdated={setUser} onLogout={handleLogout} />
           )}
 

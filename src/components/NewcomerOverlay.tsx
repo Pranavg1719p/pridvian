@@ -1,4 +1,4 @@
-import { FileSpreadsheet, LifeBuoy, Lock, LogOut, Settings, User as UserIcon } from 'lucide-react';
+import { FileSpreadsheet, Lock, LogOut, User as UserIcon } from 'lucide-react';
 import type { NavTab } from '../shared/types';
 
 interface NewcomerOverlayProps {
@@ -32,7 +32,7 @@ export function NewcomerOverlay({ onSelectTab, onLogout }: NewcomerOverlayProps)
           </h2>
           <p className="text-sm text-[#B8ABA0] leading-relaxed">
             Community sections remain locked for your account. Meanwhile, you can keep your profile
-            up to date, manage account settings, or contact support.
+            up to date and complete your student details form.
           </p>
         </div>
 
@@ -55,30 +55,14 @@ export function NewcomerOverlay({ onSelectTab, onLogout }: NewcomerOverlayProps)
               <UserIcon className="w-4 h-4 text-[#F59E08]" />
               <span>Edit Profile</span>
             </button>
-          <button
-            type="button"
-            onClick={() => onSelectTab('settings')}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2A1F17]/80 hover:bg-[#252B38] border border-white/[0.08] text-[#F8FAFC] font-medium text-xs transition-colors"
-          >
-            <Settings className="w-4 h-4 text-[#F59E08]" />
-            <span>Account Settings</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSelectTab('settings')}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2A1F17]/80 hover:bg-[#252B38] border border-white/[0.08] text-[#F8FAFC] font-medium text-xs transition-colors"
-          >
-            <LifeBuoy className="w-4 h-4 text-[#F59E08]" />
-            <span>Support</span>
-          </button>
-          <button
-            type="button"
-            onClick={onLogout}
-            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2A1F17]/80 hover:bg-[#EF4444]/15 border border-[#EF4444]/30 text-[#F87171] font-medium text-xs transition-colors"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Logout</span>
-          </button>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2A1F17]/80 hover:bg-[#EF4444]/15 border border-[#EF4444]/30 text-[#F87171] font-medium text-xs transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
           </div>
         </div>
       </div>
