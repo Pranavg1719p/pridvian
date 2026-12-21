@@ -313,10 +313,6 @@ export default function App() {
         />
 
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:p-6 relative">
-          {showNewcomerOverlay && (
-            <NewcomerOverlay onSelectTab={setActiveTab} onLogout={handleLogout} />
-          )}
-
           {/* Render HomeDashboard behind overlay if Newcomer is on any protected tab */}
           {(activeTab === 'home' || showNewcomerOverlay) && (
             <HomeDashboard
@@ -444,6 +440,10 @@ export default function App() {
           </footer>
         </main>
       </div>
+
+      {showNewcomerOverlay && (
+        <NewcomerOverlay onSelectTab={setActiveTab} onLogout={handleLogout} />
+      )}
 
       <AuthModal
         open={authModalOpen}
