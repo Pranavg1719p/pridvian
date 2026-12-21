@@ -2,7 +2,6 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cookieParser from 'cookie-parser';
 import { isDatabaseConfigured } from '../db/index.ts';
 import { ensureDatabaseSeeded } from '../db/seed.ts';
-import { resetStaleChats } from './chatReset.ts';
 import authRoutes from './routes/authRoutes.ts';
 import communityRoutes from './routes/communityRoutes.ts';
 import resourceRoutes from './routes/resourceRoutes.ts';
@@ -116,7 +115,6 @@ export function createApp() {
     }
     try {
       await ensureDatabaseSeeded();
-      await resetStaleChats();
       next();
     } catch (err) {
       console.error('Database initialization failed:', err);

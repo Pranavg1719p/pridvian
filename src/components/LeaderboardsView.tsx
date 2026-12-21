@@ -7,7 +7,7 @@ import { Avatar } from './Avatar';
 interface LeaderboardsViewProps {
   user: UserProfile;
   onSelectTab: (tab: NavTab) => void;
-  onOpenDirectMessage: (userId: number) => void;
+  onOpenDirectMessage: (userId: number, fullName?: string) => void;
   onToggleHideWatchStats: () => Promise<void>;
 }
 
@@ -237,7 +237,7 @@ export function LeaderboardsView({
                   {e.userId && e.userId !== user.userId && (
                     <button
                       type="button"
-                      onClick={() => onOpenDirectMessage(e.userId!)}
+                      onClick={() => onOpenDirectMessage(e.userId!, e.name)}
                       className="px-3 py-1.5 rounded-xl bg-black/30 border border-white/[0.1] hover:border-[#F59E08] text-xs font-medium text-[#F8FAFC]"
                     >
                       Message

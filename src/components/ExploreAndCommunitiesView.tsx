@@ -18,7 +18,7 @@ import { Avatar } from './Avatar';
 import { CommunityIcon } from './CommunityIcon';
 
 interface ExploreViewProps {
-  onOpenDirectMessage: (userId: number) => void;
+  onOpenDirectMessage: (userId: number, fullName?: string) => void;
   onReportItem: (targetType: 'user', targetId: number, label: string) => void;
 }
 
@@ -218,7 +218,7 @@ export function ExploreView({ onOpenDirectMessage, onReportItem }: ExploreViewPr
                   </button>
                   <button
                     type="button"
-                    onClick={() => onOpenDirectMessage(s.userId)}
+                    onClick={() => onOpenDirectMessage(s.userId, s.fullName)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2A1F17]/80 hover:bg-[#252B38] text-xs font-medium text-[#F8FAFC] border border-white/[0.1]"
                   >
                     <MessageSquare className="w-3.5 h-3.5 text-[#F59E08]" />

@@ -38,8 +38,6 @@ router.get('/public-config', async (_req, res) => {
   }
   const payload = {
     discordInviteUrl,
-    chatResetHour: Number(process.env.CHAT_RESET_HOUR ?? 0),
-    chatResetTzOffsetMinutes: Number(process.env.CHAT_RESET_TZ_OFFSET_MINUTES ?? 330),
     version: '1.0.0',
   };
   cachedConfig = { payload, expiresAt: Date.now() + PUBLIC_CONFIG_TTL_MS };

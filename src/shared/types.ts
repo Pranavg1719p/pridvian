@@ -199,14 +199,17 @@ export interface TeamItem {
   members: TeamMemberItem[];
   isMember: boolean;
   hasApplied: boolean;
+  conversationId?: number;
+  discordInviteUrl?: string;
   createdAt: string;
 }
 
 export interface ConversationItem {
   id: number;
-  type: 'direct' | 'group' | 'team';
+  type: 'direct' | 'group' | 'team' | 'global';
   title: string;
   avatarUrl: string;
+  teamId?: number;
   otherUserId?: number;
   isOnline?: boolean;
   lastMessage?: string;
@@ -223,6 +226,9 @@ export interface MessageItem {
   content: string;
   attachmentUrl: string;
   attachmentLabel: string;
+  recipientId?: number | null;
+  recipientName?: string | null;
+  isPrivate?: boolean;
   createdAt: string;
   readByCount?: number;
 }

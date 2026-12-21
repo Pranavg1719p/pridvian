@@ -1,16 +1,15 @@
+import 'dotenv/config';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
-import dotenv from 'dotenv';
 import { Server as SocketIOServer } from 'socket.io';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from './src/db/index.ts';
-import { users } from './src/db/schema.ts';
+import { conversationParticipants, conversations, users } from './src/db/schema.ts';
 import { createApp } from './src/server/app.ts';
 import { resolveUserByToken, SESSION_COOKIE_NAME } from './src/server/auth.ts';
 import { canAccessCommunityFeatures } from './src/utils/pridvianRules.ts';
 
-dotenv.config();
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -83,14 +82,39 @@ async function startServer() {
     const user = socket.data.user;
     if (!user) return;
 
+    // Personal room used for private @mention delivery
+    socket.join(`user:${user.id}`);
+
     await db
       .update(users)
       .set({ isOnline: true, lastSeenAt: new Date().toISOString() })
       .where(eq(users.id, user.id));
 
-    socket.on('conv:join', (conversationId: number) => {
-      if (Number.isInteger(conversationId) && conversationId > 0) {
-        socket.join(`conv:${conversationId}`);
+    socket.on('conv:join', async (conversationId: number) => {
+      if (!Number.isInteger(conversationId) || conversationId <= 0) return;
+      try {
+        const [conv] = await db
+          .select({ type: conversations.type })
+          .from(conversations)
+          .where(eq(conversations.id, conversationId))
+          .limit(1);
+        let allowed = conv?.type === 'global';
+        if (!allowed && conv?.type === 'team') {
+          const participant = await db
+            .select({ id: conversationParticipants.id })
+            .from(conversationParticipants)
+            .where(
+              and(
+                eq(conversationParticipants.conversationId, conversationId),
+                eq(conversationParticipants.userId, user.id)
+              )
+            )
+            .limit(1);
+          allowed = participant.length > 0;
+        }
+        if (allowed) socket.join(`conv:${conversationId}`);
+      } catch {
+        // ignore room join errors
       }
     });
 

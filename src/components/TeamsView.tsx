@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Check,
+  ExternalLink,
+  Headphones,
+  Loader2,
   MessageSquare,
   Plus,
   Send,
@@ -16,7 +19,7 @@ interface TeamsViewProps {
   user: UserProfile;
   openCreateImmediately?: boolean;
   onConsumeCreateFlag?: () => void;
-  onOpenMessages: () => void;
+  onOpenMessages: (conversationId?: number) => void;
   onChanged: () => void;
 }
 
@@ -52,6 +55,8 @@ export function TeamsView({
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [creatorRole, setCreatorRole] = useState('Project Manager');
   const [formError, setFormError] = useState('');
+  const [discordBusyId, setDiscordBusyId] = useState<number | null>(null);
+  const [discordMsg, setDiscordMsg] = useState('');
 
   // Apply form
   const [desiredRole, setDesiredRole] = useState('Frontend Developer');
@@ -111,6 +116,26 @@ export function TeamsView({
       onChanged();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to create team.');
+    }
+  };
+
+  const setupTeamDiscord = async (team: TeamItem) => {
+    setDiscordBusyId(team.id);
+    setDiscordMsg('');
+    try {
+      const res = await apiFetch<{ discordInviteUrl: string }>(`/api/teams/${team.id}/discord`, {
+        method: 'POST',
+      });
+      await load();
+      setDiscordMsg(
+        res.discordInviteUrl
+          ? `${team.name} Discord is ready — click the Discord button to join.`
+          : 'Team Discord created.'
+      );
+    } catch (err) {
+      setDiscordMsg(err instanceof Error ? err.message : 'Unable to create team Discord.');
+    } finally {
+      setDiscordBusyId(null);
     }
   };
 
@@ -196,6 +221,15 @@ export function TeamsView({
         </button>
       </div>
 
+      {discordMsg && (
+        <div className="rounded-xl px-4 py-2.5 bg-[#5865F2]/15 border border-[#5865F2]/35 text-xs text-[#C7D2FE] flex items-center justify-between gap-3">
+          <span>{discordMsg}</span>
+          <button type="button" onClick={() => setDiscordMsg('')} className="text-[#C7D2FE]/70 hover:text-white">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {[1, 2].map((i) => (
@@ -261,12 +295,37 @@ export function TeamsView({
                     <>
                       <button
                         type="button"
-                        onClick={onOpenMessages}
+                        onClick={() => onOpenMessages(t.conversationId)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#2A1F17]/80 border border-white/[0.1] text-xs font-medium text-[#F8FAFC]"
                       >
                         <MessageSquare className="w-3.5 h-3.5 text-[#F59E08]" />
                         Team Chat
                       </button>
+                      {t.discordInviteUrl ? (
+                        <a
+                          href={t.discordInviteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold"
+                        >
+                          <Headphones className="w-3.5 h-3.5" />
+                          Discord
+                        </a>
+                      ) : t.creatorId === user.userId ? (
+                        <button
+                          type="button"
+                          disabled={discordBusyId === t.id}
+                          onClick={() => setupTeamDiscord(t)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#5865F2]/20 border border-[#5865F2]/40 text-xs font-medium text-[#C7D2FE] disabled:opacity-60"
+                        >
+                          {discordBusyId === t.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Headphones className="w-3.5 h-3.5" />
+                          )}
+                          Setup Discord
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => openManage(t)}
@@ -506,6 +565,54 @@ export function TeamsView({
                   </div>
                 ) : (
                   <p className="text-xs text-[#B8ABA0]">{manageTeam.progressNote}</p>
+                )}
+              </div>
+
+              {/* Team Discord */}
+              <div className="rounded-2xl p-4 bg-[#5865F2]/12 border border-[#5865F2]/30 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#C7D2FE]">
+                    <Headphones className="w-4 h-4" />
+                    <span>Team Discord</span>
+                  </div>
+                  {manageTeam.discordInviteUrl && (
+                    <a
+                      href={manageTeam.discordInviteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold"
+                    >
+                      Join Team Discord
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+                {manageTeam.discordInviteUrl ? (
+                  <p className="text-[11px] text-[#C7B9AE] leading-relaxed">
+                    Dedicated Discord channel for this team inside the PRIDVIAN server. It is
+                    visible to server members; manage extra access/removals in Discord.
+                  </p>
+                ) : manageTeam.creatorId === user.userId ? (
+                  <div className="space-y-2">
+                    <p className="text-[11px] text-[#C7B9AE] leading-relaxed">
+                      Create a dedicated Discord channel + invite for this team automatically (free).
+                    </p>
+                    <button
+                      type="button"
+                      disabled={discordBusyId === manageTeam.id}
+                      onClick={() => setupTeamDiscord(manageTeam)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-semibold disabled:opacity-60"
+                    >
+                      {discordBusyId === manageTeam.id && (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      )}
+                      Create Team Discord
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-[#C7B9AE]">
+                    The team creator can set up the team Discord channel.
+                  </p>
                 )}
               </div>
 

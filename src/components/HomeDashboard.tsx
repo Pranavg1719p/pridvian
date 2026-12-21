@@ -75,7 +75,7 @@ interface HomeDashboardProps {
   onQuickRateProject: (project: ProjectItem) => void;
   onOpenProject: (projectId: number) => void;
   onOpenCreateTeam: () => void;
-  onOpenDirectMessage: (userId: number) => void;
+  onOpenDirectMessage: (userId: number, fullName?: string) => void;
   onToggleHideWatchStats?: () => void;
   discordInviteUrl?: string;
 }
@@ -810,7 +810,7 @@ export function HomeDashboard({
                 onClick={() =>
                   m.userId === user.userId
                     ? onSelectTab('profile')
-                    : onOpenDirectMessage(m.userId)
+                    : onOpenDirectMessage(m.userId, m.fullName)
                 }
                 className="rounded-full hover:scale-105 transition-transform"
               >

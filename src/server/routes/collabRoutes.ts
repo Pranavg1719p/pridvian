@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
@@ -25,6 +25,7 @@ import {
   type AuthRequest,
 } from '../auth.ts';
 import { isAdminOrModerator, sanitizeExternalUrl } from '../../utils/pridvianRules.ts';
+import { isTeamDiscordConfigured, provisionTeamDiscord } from '../discord.ts';
 
 const router = Router();
 router.use(requireAuth, requireSelectedMember);
@@ -32,7 +33,6 @@ router.use(requireAuth, requireSelectedMember);
 const teamCreateLimiter = createUserRateLimiter(10, 60 * 60_000);
 const applyLimiter = createUserRateLimiter(20, 60 * 60_000);
 const teamModifyLimiter = createUserRateLimiter(60, 60_000);
-const conversationCreateLimiter = createUserRateLimiter(30, 60_000);
 const messageLimiter = createUserRateLimiter(30, 60_000);
 const reportLimiter = createUserRateLimiter(10, 10 * 60_000);
 const generalWriteLimiter = createUserRateLimiter(120, 60_000);
@@ -63,6 +63,8 @@ router.get('/teams', async (req: AuthRequest, res) => {
       maxSize: teams.maxSize,
       visibility: teams.visibility,
       progressNote: teams.progressNote,
+      discordChannelId: teams.discordChannelId,
+      discordInviteUrl: teams.discordInviteUrl,
       createdAt: teams.createdAt,
     })
     .from(teams)
@@ -97,6 +99,12 @@ router.get('/teams', async (req: AuthRequest, res) => {
     .innerJoin(profiles, eq(teamInvitations.inviterId, profiles.userId))
     .where(and(eq(teamInvitations.inviteeId, uid), eq(teamInvitations.status, 'pending')));
 
+  const teamConvs = await db
+    .select({ id: conversations.id, teamId: conversations.teamId })
+    .from(conversations)
+    .where(eq(conversations.type, 'team'));
+  const convByTeam = new Map(teamConvs.map((c) => [c.teamId, c.id]));
+
   const result = allTeams
     .filter((t) => {
       const isMember = members.some((m) => m.teamId === t.id && m.userId === uid);
@@ -104,6 +112,7 @@ router.get('/teams', async (req: AuthRequest, res) => {
     })
     .map((t) => {
       const tMembers = members.filter((m) => m.teamId === t.id);
+      const isMember = tMembers.some((m) => m.userId === uid);
       return {
         id: t.id,
         creatorId: t.creatorId,
@@ -118,8 +127,10 @@ router.get('/teams', async (req: AuthRequest, res) => {
         progressNote: t.progressNote,
         memberCount: tMembers.length,
         members: tMembers,
-        isMember: tMembers.some((m) => m.userId === uid),
+        isMember,
         hasApplied: apps.some((a) => a.teamId === t.id && a.status === 'pending'),
+        conversationId: convByTeam.get(t.id),
+        discordInviteUrl: isMember ? t.discordInviteUrl : '',
         createdAt: t.createdAt,
       };
     });
@@ -194,7 +205,67 @@ router.post('/teams', teamCreateLimiter, async (req: AuthRequest, res) => {
     createdAt: now,
   });
 
-  res.status(201).json({ teamId: created.id });
+  // Automatically create a dedicated Discord channel + invite when a bot is configured.
+  let discordInviteUrl = '';
+  if (isTeamDiscordConfigured()) {
+    const provisioned = await provisionTeamDiscord(created.name, created.id);
+    if (provisioned) {
+      await db
+        .update(teams)
+        .set({
+          discordChannelId: provisioned.channelId,
+          discordInviteUrl: provisioned.inviteUrl,
+        })
+        .where(eq(teams.id, created.id));
+      discordInviteUrl = provisioned.inviteUrl;
+    }
+  }
+
+  res.status(201).json({ teamId: created.id, discordInviteUrl });
+});
+
+// Retry/manual setup for existing teams (creator only)
+router.post('/teams/:id/discord', teamModifyLimiter, async (req: AuthRequest, res) => {
+  const tid = parsePositiveIntId(req.params.id);
+  if (!tid) {
+    res.status(400).json({ error: 'Invalid team ID.' });
+    return;
+  }
+  const [team] = await db.select().from(teams).where(eq(teams.id, tid)).limit(1);
+  if (!team) {
+    res.status(404).json({ error: 'Team not found.' });
+    return;
+  }
+  if (team.creatorId !== req.authUser!.id) {
+    res.status(403).json({ error: 'Only the team creator can create the team Discord.' });
+    return;
+  }
+  if (team.discordInviteUrl) {
+    res.json({ discordInviteUrl: team.discordInviteUrl });
+    return;
+  }
+  if (!isTeamDiscordConfigured()) {
+    res.status(503).json({
+      error:
+        'Team Discord automation is not configured yet. Add DISCORD_BOT_TOKEN and DISCORD_GUILD_ID in server environment variables.',
+    });
+    return;
+  }
+  const provisioned = await provisionTeamDiscord(team.name, team.id);
+  if (!provisioned) {
+    res.status(502).json({
+      error: 'Discord could not create the team channel. Check bot permissions and logs, then try again.',
+    });
+    return;
+  }
+  await db
+    .update(teams)
+    .set({
+      discordChannelId: provisioned.channelId,
+      discordInviteUrl: provisioned.inviteUrl,
+    })
+    .where(eq(teams.id, team.id));
+  res.json({ discordInviteUrl: provisioned.inviteUrl });
 });
 
 router.post('/teams/:id/apply', applyLimiter, async (req: AuthRequest, res) => {
@@ -449,14 +520,188 @@ router.delete('/teams/:id/members/:memberId', teamModifyLimiter, async (req: Aut
 
 // ---------------- MESSAGING ----------------
 
+const GLOBAL_CHAT_TITLE = 'All Chats';
+const MAX_MESSAGES_PER_CONVERSATION = 500;
+
+async function getOrCreateGlobalConversation() {
+  const existing = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.type, 'global'))
+    .limit(1);
+  if (existing[0]) return existing[0];
+
+  const now = new Date().toISOString();
+  await db
+    .insert(conversations)
+    .values({ type: 'global', title: GLOBAL_CHAT_TITLE, createdAt: now })
+    .onConflictDoNothing();
+  const rows = await db
+    .select()
+    .from(conversations)
+    .where(eq(conversations.type, 'global'))
+    .limit(1);
+  return rows[0];
+}
+
+async function pruneConversationMessages(conversationId: number): Promise<void> {
+  // Keep only the latest 500 messages in each room so the chat never bloats.
+  await db.execute(sql`
+    DELETE FROM messages
+    WHERE conversation_id = ${conversationId}
+      AND id NOT IN (
+        SELECT id FROM messages
+        WHERE conversation_id = ${conversationId}
+        ORDER BY created_at DESC, id DESC
+        LIMIT ${MAX_MESSAGES_PER_CONVERSATION}
+      )
+  `);
+}
+
+interface MentionTarget {
+  userId: number;
+  fullName: string;
+}
+
+async function resolvePrivateMention(
+  content: string,
+  senderId: number
+): Promise<{ matched: boolean; target?: MentionTarget; ambiguous?: boolean }> {
+  const trimmed = content.trim();
+  if (!trimmed.startsWith('@')) return { matched: false };
+
+  const rows = await db
+    .select({ userId: users.id, fullName: profiles.fullName })
+    .from(users)
+    .innerJoin(profiles, eq(users.id, profiles.userId))
+    .where(and(eq(users.membershipStatus, 'selected'), eq(users.isSuspended, false)));
+
+  // Direct @ID
+  const idMatch = trimmed.match(/^@(\d+)(?=[^0-9]|$)/);
+  if (idMatch) {
+    const target = rows.find((r) => r.userId === Number(idMatch[1]));
+    if (target && target.userId !== senderId) {
+      return { matched: true, target };
+    }
+    return { matched: true };
+  }
+
+  const candidates = rows.filter((r) => r.userId !== senderId);
+  const lower = trimmed.toLowerCase();
+
+  // Full name match (longest first so multi-word names win over prefixes)
+  const sorted = [...candidates].sort((a, b) => b.fullName.length - a.fullName.length);
+  for (const c of sorted) {
+    const token = `@${c.fullName.toLowerCase()}`;
+    if (lower.startsWith(token)) {
+      const next = lower.charAt(token.length);
+      if (!next || !/[a-z0-9_]/i.test(next)) {
+        return { matched: true, target: c };
+      }
+    }
+  }
+
+  // Unique first-name shortcut: @Pranav hello
+  const firstMatch = trimmed.match(/^@([^\s@]+)/);
+  if (firstMatch) {
+    const first = firstMatch[1].toLowerCase();
+    const byFirst = candidates.filter(
+      (c) => c.fullName.toLowerCase().split(/\s+/)[0] === first
+    );
+    if (byFirst.length === 1) return { matched: true, target: byFirst[0] };
+    if (byFirst.length > 1) return { matched: true, ambiguous: true };
+  }
+
+  return { matched: true };
+}
+
+interface RawMessageRow {
+  id: number;
+  conversationId: number;
+  senderId: number;
+  senderName: string;
+  senderAvatar: string;
+  content: string;
+  attachmentUrl: string;
+  attachmentLabel: string;
+  recipientId: number | null;
+  createdAt: string;
+}
+
+async function decorateMessages(rows: RawMessageRow[]) {
+  const recipientIds = [
+    ...new Set(
+      rows
+        .map((r) => r.recipientId)
+        .filter((id): id is number => typeof id === 'number')
+    ),
+  ];
+  const names = new Map<number, string>();
+  if (recipientIds.length > 0) {
+    const recipientRows = await db
+      .select({ userId: profiles.userId, fullName: profiles.fullName })
+      .from(profiles)
+      .where(inArray(profiles.userId, recipientIds));
+    for (const r of recipientRows) names.set(r.userId, r.fullName);
+  }
+  return rows.map((r) => ({
+    ...r,
+    recipientName: r.recipientId ? names.get(r.recipientId) || null : null,
+    isPrivate: Boolean(r.recipientId),
+  }));
+}
+
+const messageSelect = {
+  id: messages.id,
+  conversationId: messages.conversationId,
+  senderId: messages.senderId,
+  senderName: profiles.fullName,
+  senderAvatar: profiles.avatarUrl,
+  content: messages.content,
+  attachmentUrl: messages.attachmentUrl,
+  attachmentLabel: messages.attachmentLabel,
+  recipientId: messages.recipientId,
+  createdAt: messages.createdAt,
+};
+
 router.get('/conversations', async (req: AuthRequest, res) => {
   const uid = req.authUser!.id;
+  const globalConv = await getOrCreateGlobalConversation();
+  if (!globalConv) {
+    res.status(500).json({ error: 'Unable to open the community chat.' });
+    return;
+  }
+
+  // Every selected member is automatically part of All Chats (no DM list).
+  await db
+    .insert(conversationParticipants)
+    .values({
+      conversationId: globalConv.id,
+      userId: uid,
+      lastReadAt: new Date().toISOString(),
+    })
+    .onConflictDoNothing();
+
   const myParticipations = await db
     .select()
     .from(conversationParticipants)
     .where(eq(conversationParticipants.userId, uid));
+  const participantConvIds = myParticipations.map((p) => p.conversationId);
+  if (participantConvIds.length === 0) {
+    res.json({ conversations: [] });
+    return;
+  }
 
-  const convIds = myParticipations.map((p) => p.conversationId);
+  const myConvs = await db
+    .select()
+    .from(conversations)
+    .where(
+      and(
+        inArray(conversations.id, participantConvIds),
+        inArray(conversations.type, ['global', 'team'])
+      )
+    );
+  const convIds = myConvs.map((c) => c.id);
   if (convIds.length === 0) {
     res.json({ conversations: [] });
     return;
@@ -467,28 +712,18 @@ router.get('/conversations', async (req: AuthRequest, res) => {
     sql`, `
   );
 
-  const [myConvs, allParticipants, latestRes, unreadRes] = await Promise.all([
-    db.select().from(conversations).where(inArray(conversations.id, convIds)),
-    db
-      .select({
-        conversationId: conversationParticipants.conversationId,
-        userId: conversationParticipants.userId,
-        fullName: profiles.fullName,
-        avatarUrl: profiles.avatarUrl,
-        isOnline: users.isOnline,
-      })
-      .from(conversationParticipants)
-      .innerJoin(profiles, eq(conversationParticipants.userId, profiles.userId))
-      .innerJoin(users, eq(conversationParticipants.userId, users.id))
-      .where(inArray(conversationParticipants.conversationId, convIds)),
+  const [latestRes, unreadRes] = await Promise.all([
     db.execute(sql`
       SELECT DISTINCT ON (conversation_id)
         conversation_id AS "conversationId",
         content,
+        sender_id AS "senderId",
+        recipient_id AS "recipientId",
         created_at AS "createdAt"
       FROM messages
       WHERE conversation_id IN (${idList})
-      ORDER BY conversation_id, created_at DESC
+        AND (recipient_id IS NULL OR sender_id = ${uid} OR recipient_id = ${uid})
+      ORDER BY conversation_id, created_at DESC, id DESC
     `),
     db.execute(sql`
       SELECT m.conversation_id AS "conversationId", COUNT(*)::int AS "unreadCount"
@@ -498,111 +733,72 @@ router.get('/conversations', async (req: AuthRequest, res) => {
       WHERE m.conversation_id IN (${idList})
         AND m.sender_id <> ${uid}
         AND m.created_at > cp.last_read_at
+        AND (m.recipient_id IS NULL OR m.recipient_id = ${uid})
       GROUP BY m.conversation_id
     `),
   ]);
 
-  type LatestRow = { conversationId: number; content: string; createdAt: string };
+  type LatestRow = {
+    conversationId: number;
+    content: string;
+    senderId: number;
+    recipientId: number | null;
+    createdAt: string;
+  };
   type UnreadRow = { conversationId: number; unreadCount: number };
   const latestRows = (latestRes.rows ?? []) as unknown as LatestRow[];
   const unreadRows = (unreadRes.rows ?? []) as unknown as UnreadRow[];
   const latestByConv = new Map(latestRows.map((r) => [Number(r.conversationId), r]));
-  const unreadByConv = new Map(unreadRows.map((r) => [Number(r.conversationId), Number(r.unreadCount)]));
+  const unreadByConv = new Map(
+    unreadRows.map((r) => [Number(r.conversationId), Number(r.unreadCount)])
+  );
 
   const result = myConvs
     .map((c) => {
-      const parts = allParticipants.filter((p) => p.conversationId === c.id);
-      const others = parts.filter((p) => p.userId !== uid);
       const latest = latestByConv.get(c.id);
-
-      const title =
-        c.type === 'direct' && others[0]
-          ? others[0].fullName
-          : c.title || others.map((o) => o.fullName).join(', ');
-      const avatarUrl =
-        c.type === 'direct' && others[0]
-          ? others[0].avatarUrl
-          : '/api/avatar/Team%20Chat?bg=3A2616';
-
+      const isGlobal = c.type === 'global';
+      const preview =
+        latest && latest.recipientId
+          ? `Private${latest.senderId === uid ? ' sent' : ' message'}: ${latest.content}`
+          : latest?.content;
       return {
         id: c.id,
         type: c.type,
-        title,
-        avatarUrl,
-        otherUserId: c.type === 'direct' ? others[0]?.userId : undefined,
-        isOnline: c.type === 'direct' ? Boolean(others[0]?.isOnline) : true,
-        lastMessage: latest?.content || 'Start the conversation',
+        teamId: c.teamId ?? undefined,
+        title: isGlobal ? GLOBAL_CHAT_TITLE : c.title || 'Team Chat',
+        avatarUrl: isGlobal
+          ? '/api/avatar/All%20Chats?bg=3A2616'
+          : '/api/avatar/Team%20Chat?bg=3A2616',
+        isOnline: true,
+        lastMessage: preview || (isGlobal ? 'Say hello to everyone!' : 'Start the conversation'),
         lastMessageAt: latest?.createdAt || c.createdAt,
         unreadCount: unreadByConv.get(c.id) || 0,
       };
     })
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      if (a.type === 'global' && b.type !== 'global') return -1;
+      if (b.type === 'global' && a.type !== 'global') return 1;
+      return (
         new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime()
-    );
+      );
+    });
 
   res.json({ conversations: result });
 });
 
-router.post('/conversations/direct', conversationCreateLimiter, async (req: AuthRequest, res) => {
-  const uid = req.authUser!.id;
-  const targetId = parsePositiveIntId(req.body?.targetUserId);
-  if (!targetId || targetId === uid) {
-    res.status(400).json({ error: 'Invalid recipient.' });
-    return;
-  }
-
-  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
-  if (!target || target.membershipStatus !== 'selected') {
-    res.status(404).json({ error: 'Selected member not found.' });
-    return;
-  }
-
-  const blocked = await db
-    .select()
-    .from(blocks)
-    .where(and(eq(blocks.blockerId, targetId), eq(blocks.blockedId, uid)))
-    .limit(1);
-  if (blocked.length > 0) {
-    res.status(403).json({ error: 'Unable to message this member.' });
-    return;
-  }
-
-  const myConvs = await db
-    .select()
-    .from(conversationParticipants)
-    .where(eq(conversationParticipants.userId, uid));
-  const targetConvs = await db
-    .select()
-    .from(conversationParticipants)
-    .where(eq(conversationParticipants.userId, targetId));
-
-  for (const mc of myConvs) {
-    if (targetConvs.some((tc) => tc.conversationId === mc.conversationId)) {
-      const [conv] = await db
-        .select()
-        .from(conversations)
-        .where(eq(conversations.id, mc.conversationId))
-        .limit(1);
-      if (conv && conv.type === 'direct') {
-        res.json({ conversationId: conv.id });
-        return;
-      }
-    }
-  }
-
-  const now = new Date().toISOString();
-  const [created] = await db
-    .insert(conversations)
-    .values({ type: 'direct', title: '', createdAt: now })
-    .returning();
-
-  await db.insert(conversationParticipants).values([
-    { conversationId: created.id, userId: uid, lastReadAt: now },
-    { conversationId: created.id, userId: targetId, lastReadAt: now },
-  ]);
-
-  res.status(201).json({ conversationId: created.id });
+router.get('/chat/members', async (_req: AuthRequest, res) => {
+  const rows = await db
+    .select({
+      userId: users.id,
+      fullName: profiles.fullName,
+      avatarUrl: profiles.avatarUrl,
+    })
+    .from(users)
+    .innerJoin(profiles, eq(users.id, profiles.userId))
+    .where(and(eq(users.membershipStatus, 'selected'), eq(users.isSuspended, false)))
+    .orderBy(asc(profiles.fullName))
+    .limit(300);
+  res.json({ members: rows });
 });
 
 router.get('/conversations/:id/messages', async (req: AuthRequest, res) => {
@@ -612,46 +808,75 @@ router.get('/conversations/:id/messages', async (req: AuthRequest, res) => {
     return;
   }
   const uid = req.authUser!.id;
+  const afterId = parsePositiveIntId(req.query.afterId);
 
-  const participant = await db
-    .select()
-    .from(conversationParticipants)
-    .where(
-      and(eq(conversationParticipants.conversationId, cid), eq(conversationParticipants.userId, uid))
-    )
-    .limit(1);
-
-  if (participant.length === 0) {
-    res.status(403).json({ error: 'Not a participant in this conversation.' });
+  const [conv] = await db.select().from(conversations).where(eq(conversations.id, cid)).limit(1);
+  if (!conv) {
+    res.status(404).json({ error: 'Conversation not found.' });
+    return;
+  }
+  if (conv.type !== 'global' && conv.type !== 'team') {
+    res.status(404).json({ error: 'Conversation not found.' });
     return;
   }
 
-  const now = new Date().toISOString();
-  await db
-    .update(conversationParticipants)
-    .set({ lastReadAt: now })
-    .where(
-      and(eq(conversationParticipants.conversationId, cid), eq(conversationParticipants.userId, uid))
-    );
+  const isGlobal = conv.type === 'global';
+  if (!isGlobal) {
+    const participant = await db
+      .select()
+      .from(conversationParticipants)
+      .where(
+        and(
+          eq(conversationParticipants.conversationId, cid),
+          eq(conversationParticipants.userId, uid)
+        )
+      )
+      .limit(1);
+    if (participant.length === 0) {
+      res.status(403).json({ error: 'Not a participant in this conversation.' });
+      return;
+    }
+  }
+
+  const conditions = [
+    eq(messages.conversationId, cid),
+    or(isNull(messages.recipientId), eq(messages.senderId, uid), eq(messages.recipientId, uid))!,
+  ];
+  if (afterId) conditions.push(gt(messages.id, afterId));
 
   const rows = await db
-    .select({
-      id: messages.id,
-      conversationId: messages.conversationId,
-      senderId: messages.senderId,
-      senderName: profiles.fullName,
-      senderAvatar: profiles.avatarUrl,
-      content: messages.content,
-      attachmentUrl: messages.attachmentUrl,
-      attachmentLabel: messages.attachmentLabel,
-      createdAt: messages.createdAt,
-    })
+    .select(messageSelect)
     .from(messages)
     .innerJoin(profiles, eq(messages.senderId, profiles.userId))
-    .where(eq(messages.conversationId, cid))
-    .orderBy(messages.createdAt);
+    .where(and(...conditions))
+    .orderBy(asc(messages.id))
+    .limit(MAX_MESSAGES_PER_CONVERSATION);
 
-  res.json({ messages: rows });
+  const now = new Date().toISOString();
+  if (!afterId || rows.length > 0) {
+    if (isGlobal) {
+      await db
+        .insert(conversationParticipants)
+        .values({ conversationId: cid, userId: uid, lastReadAt: now })
+        .onConflictDoUpdate({
+          target: [conversationParticipants.conversationId, conversationParticipants.userId],
+          set: { lastReadAt: now },
+        });
+    } else {
+      await db
+        .update(conversationParticipants)
+        .set({ lastReadAt: now })
+        .where(
+          and(
+            eq(conversationParticipants.conversationId, cid),
+            eq(conversationParticipants.userId, uid)
+          )
+        );
+    }
+  }
+
+  const decorated = await decorateMessages(rows as RawMessageRow[]);
+  res.json({ messages: decorated });
 });
 
 router.post('/conversations/:id/messages', messageLimiter, async (req: AuthRequest, res) => {
@@ -676,25 +901,47 @@ router.post('/conversations/:id/messages', messageLimiter, async (req: AuthReque
     return;
   }
 
-  const parts = await db
-    .select()
-    .from(conversationParticipants)
-    .where(eq(conversationParticipants.conversationId, cid));
-
-  if (!parts.some((p) => p.userId === uid)) {
-    res.status(403).json({ error: 'Not a participant in this conversation.' });
+  const [conv] = await db.select().from(conversations).where(eq(conversations.id, cid)).limit(1);
+  if (!conv || (conv.type !== 'global' && conv.type !== 'team')) {
+    res.status(404).json({ error: 'Conversation not found.' });
     return;
   }
 
-  // Enforce blocks in direct conversations
-  const [conv] = await db.select().from(conversations).where(eq(conversations.id, cid)).limit(1);
-  if (conv?.type === 'direct') {
-    const other = parts.find((p) => p.userId !== uid);
-    if (other) {
+  const isGlobal = conv.type === 'global';
+  let parts: Array<typeof conversationParticipants.$inferSelect> = [];
+
+  if (!isGlobal) {
+    parts = await db
+      .select()
+      .from(conversationParticipants)
+      .where(eq(conversationParticipants.conversationId, cid));
+    if (!parts.some((p) => p.userId === uid)) {
+      res.status(403).json({ error: 'Not a participant in this conversation.' });
+      return;
+    }
+  }
+
+  let recipientId: number | null = null;
+  let recipientName: string | null = null;
+
+  if (isGlobal && content.startsWith('@')) {
+    const mention = await resolvePrivateMention(content, uid);
+    if (mention.matched) {
+      if (!mention.target) {
+        res.status(400).json({
+          error: mention.ambiguous
+            ? 'Multiple members match that first name. Use @Full Name or @UserID.'
+            : 'No selected member found for that @mention. Use @Full Name or @UserID.',
+        });
+        return;
+      }
+      recipientId = mention.target.userId;
+      recipientName = mention.target.fullName;
+
       const blocked = await db
         .select({ id: blocks.id })
         .from(blocks)
-        .where(and(eq(blocks.blockerId, other.userId), eq(blocks.blockedId, uid)))
+        .where(and(eq(blocks.blockerId, recipientId), eq(blocks.blockedId, uid)))
         .limit(1);
       if (blocked.length > 0) {
         res.status(403).json({ error: 'Unable to message this member.' });
@@ -712,29 +959,48 @@ router.post('/conversations/:id/messages', messageLimiter, async (req: AuthReque
       content: content || attachmentLabel || 'Shared link',
       attachmentUrl,
       attachmentLabel,
+      recipientId,
       createdAt: now,
     })
     .returning();
 
-  await db
-    .update(conversationParticipants)
-    .set({ lastReadAt: now })
-    .where(
-      and(eq(conversationParticipants.conversationId, cid), eq(conversationParticipants.userId, uid))
-    );
+  // Rolling retention: keep only the newest 500 messages in this room.
+  await pruneConversationMessages(cid);
 
-  // Notify recipients
-  for (const p of parts) {
-    if (p.userId !== uid) {
+  await db
+    .insert(conversationParticipants)
+    .values({ conversationId: cid, userId: uid, lastReadAt: now })
+    .onConflictDoUpdate({
+      target: [conversationParticipants.conversationId, conversationParticipants.userId],
+      set: { lastReadAt: now },
+    });
+
+  if (isGlobal) {
+    if (recipientId) {
       await db.insert(notifications).values({
-        userId: p.userId,
+        userId: recipientId,
         type: 'message',
-        title: `Message from ${req.authUser!.fullName}`,
+        title: `Private message from ${req.authUser!.fullName}`,
         body: content.slice(0, 90),
         linkTab: 'messages',
         isRead: false,
         createdAt: now,
       });
+    }
+    // Public All Chats messages intentionally do not fan out notifications to everyone.
+  } else {
+    for (const p of parts) {
+      if (p.userId !== uid) {
+        await db.insert(notifications).values({
+          userId: p.userId,
+          type: 'message',
+          title: `Message from ${req.authUser!.fullName}`,
+          body: content.slice(0, 90),
+          linkTab: 'messages',
+          isRead: false,
+          createdAt: now,
+        });
+      }
     }
   }
 
@@ -742,12 +1008,18 @@ router.post('/conversations/:id/messages', messageLimiter, async (req: AuthReque
     ...created,
     senderName: req.authUser!.fullName,
     senderAvatar: req.authUser!.avatarUrl,
+    recipientName,
+    isPrivate: Boolean(recipientId),
   };
 
-  // Broadcast via Socket.IO if initialized
+  // Broadcast via Socket.IO if initialized. Private @messages only go to the two users.
   const io = req.app.get('io');
   if (io) {
-    io.to(`conv:${cid}`).emit('chat:message', payload);
+    if (recipientId) {
+      io.to(`user:${uid}`).to(`user:${recipientId}`).emit('chat:message', payload);
+    } else {
+      io.to(`conv:${cid}`).emit('chat:message', payload);
+    }
   }
 
   res.status(201).json({ message: payload });

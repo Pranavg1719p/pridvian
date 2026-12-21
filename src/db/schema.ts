@@ -276,6 +276,8 @@ export const teams = pgTable('teams', {
     .notNull()
     .default('public'),
   progressNote: text('progress_note').notNull().default(''),
+  discordChannelId: text('discord_channel_id').notNull().default(''),
+  discordInviteUrl: text('discord_invite_url').notNull().default(''),
   createdAt: text('created_at').notNull(),
 });
 
@@ -335,7 +337,7 @@ export const teamInvitations = pgTable('team_invitations', {
 
 export const conversations = pgTable('conversations', {
   id: serial('id').primaryKey(),
-  type: text('type', { enum: ['direct', 'group', 'team'] })
+  type: text('type', { enum: ['direct', 'group', 'team', 'global'] })
     .notNull()
     .default('direct'),
   title: text('title').notNull().default(''),
@@ -371,9 +373,14 @@ export const messages = pgTable(
     content: text('content').notNull(),
     attachmentUrl: text('attachment_url').notNull().default(''),
     attachmentLabel: text('attachment_label').notNull().default(''),
+    recipientId: integer('recipient_id').references(() => users.id, { onDelete: 'cascade' }),
     createdAt: text('created_at').notNull(),
   },
-  (t) => [index('idx_messages_conv').on(t.conversationId)]
+  (t) => [
+    index('idx_messages_conv').on(t.conversationId),
+    index('idx_messages_conv_created').on(t.conversationId, t.createdAt),
+    index('idx_messages_recipient').on(t.recipientId),
+  ]
 );
 
 export const notifications = pgTable(

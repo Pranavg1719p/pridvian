@@ -56,6 +56,7 @@ export default function App() {
   // Deep-link states
   const [openProjectId, setOpenProjectId] = useState<number | null>(null);
   const [openConversationId, setOpenConversationId] = useState<number | null>(null);
+  const [mentionPrefill, setMentionPrefill] = useState('');
   const [openCreateTeamFlag, setOpenCreateTeamFlag] = useState(false);
   const [quickRateProject, setQuickRateProject] = useState<ProjectItem | null>(null);
   const [reportTarget, setReportTarget] = useState<{
@@ -66,6 +67,11 @@ export default function App() {
 
   const isSelected = canAccessCommunityFeatures(user);
   const isLocked = Boolean(user && !isSelected);
+
+  const handleSelectTab = useCallback((tab: NavTab) => {
+    if (tab === 'messages') setOpenConversationId(null);
+    setActiveTab(tab);
+  }, []);
 
   const refreshProtectedData = useCallback(async () => {
     if (!user || !canAccessCommunityFeatures(user)) {
@@ -200,13 +206,11 @@ export default function App() {
     setActiveTab('projects');
   };
 
-  const handleOpenDirectMessage = async (targetUserId: number) => {
+  const handleOpenDirectMessage = (targetUserId: number, fullName?: string) => {
     if (isLocked) return;
-    const res = await apiFetch<{ conversationId: number }>('/api/conversations/direct', {
-      method: 'POST',
-      body: JSON.stringify({ targetUserId }),
-    });
-    setOpenConversationId(res.conversationId);
+    const targetLabel = fullName?.trim() || String(targetUserId);
+    setOpenConversationId(null);
+    setMentionPrefill(`@${targetLabel} `);
     setActiveTab('messages');
   };
 
@@ -294,7 +298,7 @@ export default function App() {
           isLocked={isLocked}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
-          onSelectTab={(t) => setActiveTab(t)}
+          onSelectTab={handleSelectTab}
           onOpenCreateTeam={handleOpenCreateTeam}
         />
       )}
@@ -332,7 +336,7 @@ export default function App() {
             isLocked={isLocked}
             onOpenMobileMenu={() => setMobileMenuOpen(true)}
             onOpenSearch={() => setSearchOpen(true)}
-            onSelectTab={(t) => setActiveTab(t)}
+            onSelectTab={handleSelectTab}
             onMarkAllRead={handleMarkAllNotificationsRead}
             onOpenAuthModal={() => setAuthModalOpen(true)}
             onLogout={handleLogout}
@@ -347,7 +351,7 @@ export default function App() {
               isLocked={isLocked}
               data={dashboard}
               leaderboards={leaderboards}
-              onSelectTab={setActiveTab}
+              onSelectTab={handleSelectTab}
               onToggleJoinCommunity={handleToggleJoinCommunity}
               onQuickRateProject={(proj) => !isLocked && setQuickRateProject(proj)}
               onOpenProject={handleOpenProject}
@@ -404,7 +408,7 @@ export default function App() {
           {!showNewcomerOverlay && activeTab === 'leaderboards' && (
             <LeaderboardsView
               user={user}
-              onSelectTab={setActiveTab}
+              onSelectTab={handleSelectTab}
               onOpenDirectMessage={handleOpenDirectMessage}
               onToggleHideWatchStats={handleToggleHideWatchStats}
             />
@@ -415,7 +419,10 @@ export default function App() {
               user={user}
               openCreateImmediately={openCreateTeamFlag}
               onConsumeCreateFlag={() => setOpenCreateTeamFlag(false)}
-              onOpenMessages={() => setActiveTab('messages')}
+              onOpenMessages={(conversationId) => {
+                if (conversationId) setOpenConversationId(conversationId);
+                setActiveTab('messages');
+              }}
               onChanged={refreshProtectedData}
             />
           )}
@@ -425,9 +432,10 @@ export default function App() {
               user={user}
               socket={socket}
               initialConversationId={openConversationId}
-              onReportItem={(targetType, targetId, label) =>
-                setReportTarget({ targetType, targetId, label })
-              }
+              prefillDraft={mentionPrefill}
+              onConsumePrefill={() => setMentionPrefill('')}
+              discordInviteUrl={discordInviteUrl}
+              onOpenDiscord={() => setActiveTab('discord')}
               onUnreadChanged={refreshProtectedData}
             />
           )}
@@ -469,7 +477,7 @@ export default function App() {
       </div>
 
       {showNewcomerOverlay && (
-        <NewcomerOverlay onSelectTab={setActiveTab} onLogout={handleLogout} />
+        <NewcomerOverlay onSelectTab={handleSelectTab} onLogout={handleLogout} />
       )}
 
       <AuthModal
@@ -486,7 +494,7 @@ export default function App() {
       <GlobalSearchModal
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onOpenProject={handleOpenProject}
       />
 
