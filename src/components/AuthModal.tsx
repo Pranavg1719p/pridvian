@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Lock, ShieldCheck, UserPlus, X } from 'lucide-react';
+import { Eye, EyeOff, Lock, ShieldCheck, UserPlus, X } from 'lucide-react';
 import { apiFetch, setAuthToken } from '../lib/api';
-import { isFirebaseClientConfigured, signInWithGoogle } from '../lib/firebase';
+import {
+  describeGoogleAuthError,
+  isFirebaseClientConfigured,
+  signInWithGoogle,
+  signInWithGoogleRedirect,
+} from '../lib/firebase';
 import type { UserProfile } from '../shared/types';
 
 interface AuthModalProps {
@@ -9,9 +14,16 @@ interface AuthModalProps {
   canClose: boolean;
   onClose: () => void;
   onAuthenticated: (user: UserProfile, isNewRegistration?: boolean) => void;
+  initialError?: string;
 }
 
-export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModalProps) {
+export function AuthModal({
+  open,
+  canClose,
+  onClose,
+  onAuthenticated,
+  initialError,
+}: AuthModalProps) {
   const [mode, setMode] = useState<'login' | 'register' | 'admin-claim'>('login');
   const [hasAdmin, setHasAdmin] = useState(true);
   const [claimEnabled, setClaimEnabled] = useState(false);
@@ -23,7 +35,16 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
   const [course, setCourse] = useState('');
   const [year, setYear] = useState('2nd Year');
   const [error, setError] = useState('');
+  const [errorCode, setErrorCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open && initialError) {
+      setError(initialError);
+      setErrorCode('REDIRECT_AUTH_FAILED');
+    }
+  }, [open, initialError]);
 
   useEffect(() => {
     if (!open) return;
@@ -43,6 +64,7 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setErrorCode('');
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -70,6 +92,11 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
+      setErrorCode(
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : ''
+      );
     } finally {
       setBusy(false);
     }
@@ -77,10 +104,12 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
 
   const handleGoogleSignIn = async () => {
     setError('');
+    setErrorCode('');
     if (!isFirebaseClientConfigured) {
       setError(
-        'Google Sign-In needs VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, and VITE_FIREBASE_APP_ID set in your host environment variables.'
+        'Google Sign-In is not configured for this deployment yet. Please register / sign in with your email and password.'
       );
+      setErrorCode('GOOGLE_NOT_CONFIGURED');
       return;
     }
     setBusy(true);
@@ -100,7 +129,22 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
       onAuthenticated(res.user, Boolean(res.isNewRegistration));
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
+      const described = describeGoogleAuthError(err);
+      if (
+        described.code === 'auth/popup-blocked' ||
+        described.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        // Popups are blocked in this browser/webview — fall back to a full-page redirect flow.
+        try {
+          await signInWithGoogleRedirect();
+          return;
+        } catch {
+          // fall through and show the popup error below
+        }
+      }
+      const apiMessage = err instanceof Error ? err.message : '';
+      setError(apiMessage && !described.message ? apiMessage : described.message);
+      setErrorCode(described.code);
     } finally {
       setBusy(false);
     }
@@ -151,8 +195,14 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
                 d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
               />
             </svg>
-            <span>Continue with Google</span>
+            <span>{busy ? 'Please wait...' : 'Continue with Google'}</span>
           </button>
+          {mode === 'login' && (
+            <p className="text-[11px] text-[#8C7F75] text-center leading-relaxed -mt-1">
+              First time here? Use <span className="text-[#F59E08] font-medium">Register</span> to
+              create a free account, or continue with Google.
+            </p>
+          )}
 
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-white/[0.08]" />
@@ -167,6 +217,7 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
               onClick={() => {
                 setMode('login');
                 setError('');
+                setErrorCode('');
               }}
               className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 mode === 'login' ? 'bg-[#F59E08] text-[#140D07]' : 'text-[#B8ABA0] hover:text-[#F8FAFC]'
@@ -179,6 +230,7 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
               onClick={() => {
                 setMode('register');
                 setError('');
+                setErrorCode('');
               }}
               className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
                 mode === 'register'
@@ -194,6 +246,7 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
                 onClick={() => {
                   setMode('admin-claim');
                   setError('');
+                  setErrorCode('');
                 }}
                 className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-colors ${
                   mode === 'admin-claim'
@@ -207,8 +260,37 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
           </div>
 
           {error && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5]">
-              {error}
+            <div className="px-3.5 py-2.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5] space-y-2">
+              <p className="leading-relaxed">{error}</p>
+              {(errorCode === 'ACCOUNT_NOT_FOUND' ||
+                errorCode === 'REDIRECT_AUTH_FAILED' ||
+                errorCode === 'USE_GOOGLE_SIGN_IN') &&
+                mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('register');
+                      setError('');
+                      setErrorCode('');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#EF4444]/20 hover:bg-[#EF4444]/30 border border-[#EF4444]/40 text-[11px] font-semibold text-[#FEE2E2] transition-colors"
+                  >
+                    Create a new account instead
+                  </button>
+                )}
+              {errorCode === 'ACCOUNT_EXISTS' && mode === 'register' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError('');
+                    setErrorCode('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#EF4444]/20 hover:bg-[#EF4444]/30 border border-[#EF4444]/40 text-[11px] font-semibold text-[#FEE2E2] transition-colors"
+                >
+                  Go to Sign In
+                </button>
+              )}
             </div>
           )}
 
@@ -241,15 +323,32 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
 
             <div>
               <label className="block text-xs font-medium text-[#B8ABA0] mb-1">Password</label>
-              <input
-                type="password"
-                required
-                minLength={mode === 'admin-claim' ? 12 : 8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'admin-claim' ? 'Minimum 12 characters' : 'Minimum 8 characters'}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#F59E08]"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={mode === 'login' ? 1 : mode === 'admin-claim' ? 12 : 8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={
+                    mode === 'login'
+                      ? 'Enter your password'
+                      : mode === 'admin-claim'
+                        ? 'Minimum 12 characters'
+                        : 'Minimum 8 characters'
+                  }
+                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-[#140F0C] border border-white/[0.1] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#F59E08]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#8C7F75] hover:text-[#F8FAFC]"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
 
             {mode === 'admin-claim' && (

@@ -151,7 +151,10 @@ router.post('/register', authLimiter, async (req, res) => {
   const email = parsed.data.email.toLowerCase();
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (existing.length > 0) {
-    res.status(409).json({ error: 'An account with this email already exists.' });
+    res.status(409).json({
+      error: 'An account with this email already exists. Please sign in instead.',
+      code: 'ACCOUNT_EXISTS',
+    });
     return;
   }
 
@@ -212,8 +215,26 @@ router.post('/login', authLimiter, async (req, res) => {
   const email = parsed.data.email.toLowerCase();
   const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
   const user = rows[0];
-  if (!user || !(await verifyPassword(parsed.data.password, user.passwordHash))) {
-    res.status(401).json({ error: 'Invalid email or password.' });
+  if (!user) {
+    res.status(404).json({
+      error: 'No account found with this email. Please create an account first.',
+      code: 'ACCOUNT_NOT_FOUND',
+    });
+    return;
+  }
+  if (!user.passwordHash) {
+    res.status(409).json({
+      error:
+        'This account was created with Google Sign-In. Please use “Continue with Google”, or register with a password using a different email.',
+      code: 'USE_GOOGLE_SIGN_IN',
+    });
+    return;
+  }
+  if (!(await verifyPassword(parsed.data.password, user.passwordHash))) {
+    res.status(401).json({
+      error: 'Incorrect password. Please check your password and try again.',
+      code: 'INVALID_PASSWORD',
+    });
     return;
   }
   if (user.isSuspended) {
@@ -262,7 +283,18 @@ router.post('/google', authLimiter, async (req, res) => {
     res.json({ token, user: profile, isNewRegistration: isNew });
   } catch (error) {
     console.error('Google Sign-In verification failed:', error);
-    res.status(401).json({ error: 'Google sign-in could not be verified. Please try again.' });
+    const message = error instanceof Error ? error.message : '';
+    if (message.includes('project ID is not configured')) {
+      res.status(503).json({
+        error: 'Google Sign-In is not configured on the server yet. Please use email and password sign-in.',
+        code: 'GOOGLE_NOT_CONFIGURED',
+      });
+      return;
+    }
+    res.status(401).json({
+      error: 'Google sign-in could not be verified. Please try again, or sign in with email and password.',
+      code: 'GOOGLE_VERIFICATION_FAILED',
+    });
   }
 });
 

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { apiFetch, getAuthToken, setAuthToken } from './lib/api';
-import { logOut } from './lib/firebase';
+import { describeGoogleAuthError, getGoogleRedirectIdToken, logOut } from './lib/firebase';
 import type {
   LeaderboardEntry,
   NavTab,
@@ -53,6 +53,7 @@ export default function App() {
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [discordInviteUrl, setDiscordInviteUrl] = useState('');
+  const [redirectAuthError, setRedirectAuthError] = useState('');
 
   // Deep-link states
   const [openProjectId, setOpenProjectId] = useState<number | null>(null);
@@ -116,6 +117,32 @@ export default function App() {
     let active = true;
     const init = async () => {
       try {
+        // Complete Google redirect sign-in if the browser returned from a popup-less flow
+        try {
+          const redirectIdToken = await getGoogleRedirectIdToken();
+          if (redirectIdToken) {
+            const res = await apiFetch<{
+              token: string;
+              user: UserProfile;
+              isNewRegistration?: boolean;
+            }>('/api/auth/google', {
+              method: 'POST',
+              body: JSON.stringify({ idToken: redirectIdToken }),
+            });
+            setAuthToken(res.token);
+            if (active) {
+              setUser(res.user);
+              setActiveTab(res.isNewRegistration ? 'academic-form' : 'home');
+            }
+            return;
+          }
+        } catch (err) {
+          if (active) {
+            const mapped = describeGoogleAuthError(err);
+            setRedirectAuthError(mapped.message);
+          }
+        }
+
         const session = await apiFetch<{ user: UserProfile | null }>('/api/auth/session');
         if (session.user && active) {
           setUser(session.user);
@@ -258,7 +285,9 @@ export default function App() {
           open={true}
           canClose={false}
           onClose={() => {}}
+          initialError={redirectAuthError}
           onAuthenticated={(u, isNewRegistration) => {
+            setRedirectAuthError('');
             setUser(u);
             setActiveTab(isNewRegistration ? 'academic-form' : 'home');
           }}
@@ -454,7 +483,9 @@ export default function App() {
         open={authModalOpen}
         canClose={Boolean(user)}
         onClose={() => setAuthModalOpen(false)}
+        initialError={redirectAuthError}
         onAuthenticated={(u, isNewRegistration) => {
+          setRedirectAuthError('');
           setUser(u);
           setActiveTab(isNewRegistration ? 'academic-form' : 'home');
         }}
