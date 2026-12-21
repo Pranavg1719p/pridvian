@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
@@ -18,6 +18,7 @@ import {
   users,
 } from '../../db/schema.ts';
 import {
+  createUserRateLimiter,
   parsePositiveIntId,
   requireAuth,
   requireSelectedMember,
@@ -27,6 +28,14 @@ import { isAdminOrModerator, sanitizeExternalUrl } from '../../utils/pridvianRul
 
 const router = Router();
 router.use(requireAuth, requireSelectedMember);
+
+const teamCreateLimiter = createUserRateLimiter(10, 60 * 60_000);
+const applyLimiter = createUserRateLimiter(20, 60 * 60_000);
+const teamModifyLimiter = createUserRateLimiter(60, 60_000);
+const conversationCreateLimiter = createUserRateLimiter(30, 60_000);
+const messageLimiter = createUserRateLimiter(30, 60_000);
+const reportLimiter = createUserRateLimiter(10, 10 * 60_000);
+const generalWriteLimiter = createUserRateLimiter(120, 60_000);
 
 function parseArray(raw: string): string[] {
   try {
@@ -128,7 +137,7 @@ const teamSchema = z.object({
   creatorRole: z.string().trim().min(2).max(50).optional().default('Project Manager'),
 });
 
-router.post('/teams', async (req: AuthRequest, res) => {
+router.post('/teams', teamCreateLimiter, async (req: AuthRequest, res) => {
   const parsed = teamSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide team name, description (10+ chars), and category.' });
@@ -188,7 +197,7 @@ router.post('/teams', async (req: AuthRequest, res) => {
   res.status(201).json({ teamId: created.id });
 });
 
-router.post('/teams/:id/apply', async (req: AuthRequest, res) => {
+router.post('/teams/:id/apply', applyLimiter, async (req: AuthRequest, res) => {
   const tid = parsePositiveIntId(req.params.id);
   if (!tid) {
     res.status(400).json({ error: 'Invalid team ID.' });
@@ -282,7 +291,7 @@ router.get('/teams/:id/applications', async (req: AuthRequest, res) => {
   res.json({ applications: rows });
 });
 
-router.post('/teams/:id/applications/:appId/decide', async (req: AuthRequest, res) => {
+router.post('/teams/:id/applications/:appId/decide', teamModifyLimiter, async (req: AuthRequest, res) => {
   const tid = parsePositiveIntId(req.params.id);
   const appId = parsePositiveIntId(req.params.appId);
   if (!tid || !appId) {
@@ -354,7 +363,7 @@ router.post('/teams/:id/applications/:appId/decide', async (req: AuthRequest, re
   res.json({ ok: true, status: decision });
 });
 
-router.patch('/teams/:id/progress', async (req: AuthRequest, res) => {
+router.patch('/teams/:id/progress', teamModifyLimiter, async (req: AuthRequest, res) => {
   const tid = parsePositiveIntId(req.params.id);
   if (!tid) {
     res.status(400).json({ error: 'Invalid team ID.' });
@@ -370,7 +379,7 @@ router.patch('/teams/:id/progress', async (req: AuthRequest, res) => {
   res.json({ progressNote });
 });
 
-router.patch('/teams/:id/members/:memberId/role', async (req: AuthRequest, res) => {
+router.patch('/teams/:id/members/:memberId/role', teamModifyLimiter, async (req: AuthRequest, res) => {
   const tid = parsePositiveIntId(req.params.id);
   const memberId = parsePositiveIntId(req.params.memberId);
   if (!tid || !memberId) {
@@ -394,7 +403,7 @@ router.patch('/teams/:id/members/:memberId/role', async (req: AuthRequest, res) 
   res.json({ ok: true });
 });
 
-router.delete('/teams/:id/members/:memberId', async (req: AuthRequest, res) => {
+router.delete('/teams/:id/members/:memberId', teamModifyLimiter, async (req: AuthRequest, res) => {
   const tid = parsePositiveIntId(req.params.id);
   const memberId = parsePositiveIntId(req.params.memberId);
   if (!tid || !memberId) {
@@ -417,6 +426,24 @@ router.delete('/teams/:id/members/:memberId', async (req: AuthRequest, res) => {
   await db
     .delete(teamMembers)
     .where(and(eq(teamMembers.teamId, tid), eq(teamMembers.userId, memberId)));
+
+  // Revoke access to the team's private chat room as well.
+  const [teamConv] = await db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(eq(conversations.teamId, tid))
+    .limit(1);
+  if (teamConv) {
+    await db
+      .delete(conversationParticipants)
+      .where(
+        and(
+          eq(conversationParticipants.conversationId, teamConv.id),
+          eq(conversationParticipants.userId, memberId)
+        )
+      );
+  }
+
   res.json({ ok: true });
 });
 
@@ -435,35 +462,58 @@ router.get('/conversations', async (req: AuthRequest, res) => {
     return;
   }
 
-  const allConvs = await db.select().from(conversations);
-  const allParticipants = await db
-    .select({
-      conversationId: conversationParticipants.conversationId,
-      userId: conversationParticipants.userId,
-      lastReadAt: conversationParticipants.lastReadAt,
-      fullName: profiles.fullName,
-      avatarUrl: profiles.avatarUrl,
-      isOnline: users.isOnline,
-    })
-    .from(conversationParticipants)
-    .innerJoin(profiles, eq(conversationParticipants.userId, profiles.userId))
-    .innerJoin(users, eq(conversationParticipants.userId, users.id));
+  const idList = sql.join(
+    convIds.map((id) => sql`${id}`),
+    sql`, `
+  );
 
-  const allMessages = await db.select().from(messages).orderBy(desc(messages.createdAt));
+  const [myConvs, allParticipants, latestRes, unreadRes] = await Promise.all([
+    db.select().from(conversations).where(inArray(conversations.id, convIds)),
+    db
+      .select({
+        conversationId: conversationParticipants.conversationId,
+        userId: conversationParticipants.userId,
+        fullName: profiles.fullName,
+        avatarUrl: profiles.avatarUrl,
+        isOnline: users.isOnline,
+      })
+      .from(conversationParticipants)
+      .innerJoin(profiles, eq(conversationParticipants.userId, profiles.userId))
+      .innerJoin(users, eq(conversationParticipants.userId, users.id))
+      .where(inArray(conversationParticipants.conversationId, convIds)),
+    db.execute(sql`
+      SELECT DISTINCT ON (conversation_id)
+        conversation_id AS "conversationId",
+        content,
+        created_at AS "createdAt"
+      FROM messages
+      WHERE conversation_id IN (${idList})
+      ORDER BY conversation_id, created_at DESC
+    `),
+    db.execute(sql`
+      SELECT m.conversation_id AS "conversationId", COUNT(*)::int AS "unreadCount"
+      FROM messages m
+      JOIN conversation_participants cp
+        ON cp.conversation_id = m.conversation_id AND cp.user_id = ${uid}
+      WHERE m.conversation_id IN (${idList})
+        AND m.sender_id <> ${uid}
+        AND m.created_at > cp.last_read_at
+      GROUP BY m.conversation_id
+    `),
+  ]);
 
-  const result = allConvs
-    .filter((c) => convIds.includes(c.id))
+  type LatestRow = { conversationId: number; content: string; createdAt: string };
+  type UnreadRow = { conversationId: number; unreadCount: number };
+  const latestRows = (latestRes.rows ?? []) as unknown as LatestRow[];
+  const unreadRows = (unreadRes.rows ?? []) as unknown as UnreadRow[];
+  const latestByConv = new Map(latestRows.map((r) => [Number(r.conversationId), r]));
+  const unreadByConv = new Map(unreadRows.map((r) => [Number(r.conversationId), Number(r.unreadCount)]));
+
+  const result = myConvs
     .map((c) => {
       const parts = allParticipants.filter((p) => p.conversationId === c.id);
-      const myPart = parts.find((p) => p.userId === uid);
       const others = parts.filter((p) => p.userId !== uid);
-      const convMsgs = allMessages.filter((m) => m.conversationId === c.id);
-      const latest = convMsgs[0];
-      const unreadCount = myPart
-        ? convMsgs.filter(
-            (m) => m.senderId !== uid && new Date(m.createdAt) > new Date(myPart.lastReadAt)
-          ).length
-        : 0;
+      const latest = latestByConv.get(c.id);
 
       const title =
         c.type === 'direct' && others[0]
@@ -483,7 +533,7 @@ router.get('/conversations', async (req: AuthRequest, res) => {
         isOnline: c.type === 'direct' ? Boolean(others[0]?.isOnline) : true,
         lastMessage: latest?.content || 'Start the conversation',
         lastMessageAt: latest?.createdAt || c.createdAt,
-        unreadCount,
+        unreadCount: unreadByConv.get(c.id) || 0,
       };
     })
     .sort(
@@ -494,7 +544,7 @@ router.get('/conversations', async (req: AuthRequest, res) => {
   res.json({ conversations: result });
 });
 
-router.post('/conversations/direct', async (req: AuthRequest, res) => {
+router.post('/conversations/direct', conversationCreateLimiter, async (req: AuthRequest, res) => {
   const uid = req.authUser!.id;
   const targetId = parsePositiveIntId(req.body?.targetUserId);
   if (!targetId || targetId === uid) {
@@ -604,7 +654,7 @@ router.get('/conversations/:id/messages', async (req: AuthRequest, res) => {
   res.json({ messages: rows });
 });
 
-router.post('/conversations/:id/messages', async (req: AuthRequest, res) => {
+router.post('/conversations/:id/messages', messageLimiter, async (req: AuthRequest, res) => {
   const cid = parsePositiveIntId(req.params.id);
   if (!cid) {
     res.status(400).json({ error: 'Invalid conversation ID.' });
@@ -715,7 +765,7 @@ router.get('/notifications', async (req: AuthRequest, res) => {
   res.json({ notifications: rows });
 });
 
-router.post('/notifications/read-all', async (req: AuthRequest, res) => {
+router.post('/notifications/read-all', generalWriteLimiter, async (req: AuthRequest, res) => {
   await db
     .update(notifications)
     .set({ isRead: true })
@@ -723,7 +773,7 @@ router.post('/notifications/read-all', async (req: AuthRequest, res) => {
   res.json({ ok: true });
 });
 
-router.post('/reports', async (req: AuthRequest, res) => {
+router.post('/reports', reportLimiter, async (req: AuthRequest, res) => {
   const targetType = req.body?.targetType as 'project' | 'resource' | 'message' | 'user';
   const targetId = parsePositiveIntId(req.body?.targetId);
   const reason = String(req.body?.reason || '').trim().slice(0, 500);

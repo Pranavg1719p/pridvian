@@ -1,18 +1,17 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import { academicDetails, profiles, sessions, supportTickets, users } from '../../db/schema.ts';
-import { adminAuth } from '../../lib/firebase-admin.ts';
 import {
   asyncHandler,
   clearSessionCookie,
   createRateLimiter,
+  createUserRateLimiter,
   createUserSession,
   defaultPrivacySettings,
   extractTokenFromRequest,
-  getOrCreateFirebaseUser,
   hashPassword,
   hashSessionToken,
   requireAuth,
@@ -32,6 +31,15 @@ import type {
 
 const router = Router();
 const authLimiter = createRateLimiter(30, 60_000);
+const loginEmailLimiter = createRateLimiter(10, 15 * 60_000, {
+  identifier: (req) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    return email ? `login-email:${email}` : 'login-email:unknown';
+  },
+});
+const writeLimiter = createUserRateLimiter(30, 60_000);
+const supportLimiter = createUserRateLimiter(5, 10 * 60_000);
+const academicLimiter = createUserRateLimiter(20, 60_000);
 
 function parseJsonArray(raw: string): string[] {
   try {
@@ -152,8 +160,8 @@ router.post('/register', authLimiter, async (req, res) => {
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
   if (existing.length > 0) {
     res.status(409).json({
-      error: 'An account with this email already exists. Please sign in instead.',
-      code: 'ACCOUNT_EXISTS',
+      error:
+        'Unable to create an account with these details. If this email is already registered, please sign in instead.',
     });
     return;
   }
@@ -206,7 +214,7 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-router.post('/login', authLimiter, async (req, res) => {
+router.post('/login', authLimiter, loginEmailLimiter, async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Enter a valid email and password.' });
@@ -215,25 +223,14 @@ router.post('/login', authLimiter, async (req, res) => {
   const email = parsed.data.email.toLowerCase();
   const rows = await db.select().from(users).where(eq(users.email, email)).limit(1);
   const user = rows[0];
-  if (!user) {
-    res.status(404).json({
-      error: 'No account found with this email. Please create an account first.',
-      code: 'ACCOUNT_NOT_FOUND',
-    });
-    return;
-  }
-  if (!user.passwordHash) {
-    res.status(409).json({
-      error:
-        'This account was created without a password. Please contact support or register a new account with email and password.',
-      code: 'ACCOUNT_NO_PASSWORD',
-    });
-    return;
-  }
-  if (!(await verifyPassword(parsed.data.password, user.passwordHash))) {
+  // Always run the password hash check (against a dummy hash for unknown accounts)
+  // so response timing and error messages do not reveal whether an email is registered.
+  const hashToCheck = user?.passwordHash || `${'0'.repeat(32)}:${'0'.repeat(128)}`;
+  const passwordOk = await verifyPassword(parsed.data.password, hashToCheck);
+  if (!user || !user.passwordHash || !passwordOk) {
     res.status(401).json({
-      error: 'Incorrect password. Please check your password and try again.',
-      code: 'INVALID_PASSWORD',
+      error: 'Invalid email or password. Please check your credentials and try again.',
+      code: 'INVALID_CREDENTIALS',
     });
     return;
   }
@@ -251,51 +248,6 @@ router.post('/login', authLimiter, async (req, res) => {
   setSessionCookie(req, res, token);
   const profile = await loadFullProfile(user.id);
   res.json({ token, user: profile });
-});
-
-// Firebase Google Sign-In verification & PostgreSQL user sync
-router.post('/google', authLimiter, async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization;
-    const headerToken =
-      authHeader && authHeader.startsWith('Bearer ')
-        ? authHeader.slice('Bearer '.length).trim()
-        : '';
-    const bodyToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
-    const idToken = headerToken || bodyToken;
-
-    if (!idToken) {
-      res.status(401).json({ error: 'Missing Google sign-in token.' });
-      return;
-    }
-
-    const decoded = await adminAuth.verifyIdToken(idToken);
-    const { user: authUser, isNew } = await getOrCreateFirebaseUser(decoded);
-
-    if (authUser.isSuspended) {
-      res.status(403).json({ error: 'This account has been suspended. Please contact support.' });
-      return;
-    }
-
-    const { token } = await createUserSession(authUser.id);
-    setSessionCookie(req, res, token);
-    const profile = await loadFullProfile(authUser.id);
-    res.json({ token, user: profile, isNewRegistration: isNew });
-  } catch (error) {
-    console.error('Google Sign-In verification failed:', error);
-    const message = error instanceof Error ? error.message : '';
-    if (message.includes('project ID is not configured')) {
-      res.status(503).json({
-        error: 'Google Sign-In is not configured on the server yet. Please use email and password sign-in.',
-        code: 'GOOGLE_NOT_CONFIGURED',
-      });
-      return;
-    }
-    res.status(401).json({
-      error: 'Google sign-in could not be verified. Please try again, or sign in with email and password.',
-      code: 'GOOGLE_VERIFICATION_FAILED',
-    });
-  }
 });
 
 // Preview mode helper: disabled in production unless explicitly enabled via env var
@@ -320,7 +272,7 @@ router.post('/demo-preview', authLimiter, asyncHandler(async (req, res) => {
   res.json({ token, user: profile });
 }));
 
-router.get('/admin-bootstrap-status', asyncHandler(async (_req, res) => {
+router.get('/admin-bootstrap-status', authLimiter, asyncHandler(async (_req, res) => {
   const [{ value }] = await db
     .select({ value: count() })
     .from(users)
@@ -440,7 +392,7 @@ const updateProfileSchema = z.object({
   collaborationStatus: z.string().trim().max(80).optional().default('Open to Collaborate'),
 });
 
-router.patch('/profile', requireAuth, async (req: AuthRequest, res) => {
+router.patch('/profile', requireAuth, writeLimiter, async (req: AuthRequest, res) => {
   const parsed = updateProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid profile fields provided.' });
@@ -478,7 +430,7 @@ router.patch('/profile', requireAuth, async (req: AuthRequest, res) => {
   res.json({ user: profile });
 });
 
-router.patch('/settings/privacy', requireAuth, async (req: AuthRequest, res) => {
+router.patch('/settings/privacy', requireAuth, writeLimiter, async (req: AuthRequest, res) => {
   const current = await loadFullProfile(req.authUser!.id);
   if (!current) {
     res.status(404).json({ error: 'Profile not found.' });
@@ -517,7 +469,7 @@ const passwordChangeSchema = z.object({
   newPassword: z.string().min(8).max(128),
 });
 
-router.post('/settings/password', requireAuth, authLimiter, asyncHandler(async (req: AuthRequest, res) => {
+router.post('/settings/password', requireAuth, authLimiter, writeLimiter, asyncHandler(async (req: AuthRequest, res) => {
   const parsed = passwordChangeSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
@@ -547,11 +499,23 @@ router.get('/support', requireAuth, async (req: AuthRequest, res) => {
   res.json({ tickets });
 });
 
-router.post('/support', requireAuth, async (req: AuthRequest, res) => {
+router.post('/support', requireAuth, supportLimiter, async (req: AuthRequest, res) => {
   const subject = String(req.body?.subject || '').trim();
   const message = String(req.body?.message || '').trim();
   if (subject.length < 3 || message.length < 8) {
     res.status(400).json({ error: 'Provide a clear subject and description (min 8 characters).' });
+    return;
+  }
+  const [{ value: openTickets }] = await db
+    .select({ value: count() })
+    .from(supportTickets)
+    .where(
+      and(eq(supportTickets.userId, req.authUser!.id), eq(supportTickets.status, 'open'))
+    );
+  if (openTickets >= 5) {
+    res.status(429).json({
+      error: 'You already have 5 open support tickets. Please wait for the team to respond before creating another.',
+    });
     return;
   }
   const [ticket] = await db
@@ -712,7 +676,7 @@ router.get('/academic-details', requireAuth, async (req: AuthRequest, res) => {
   res.json({ academicDetails: details });
 });
 
-router.put('/academic-details', requireAuth, async (req: AuthRequest, res) => {
+router.put('/academic-details', requireAuth, academicLimiter, async (req: AuthRequest, res) => {
   const parsed = academicDetailsSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Please check the entered academic and personal details.' });

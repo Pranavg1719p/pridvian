@@ -44,7 +44,18 @@ export function createApp() {
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
     if (process.env.CROSS_SITE_COOKIES !== 'true') {
       res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader(
+        'Content-Security-Policy',
+        "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+      );
     }
+    next();
+  });
+
+  // Never allow shared caches to store authenticated API responses or errors.
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
     next();
   });
 

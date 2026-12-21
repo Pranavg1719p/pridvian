@@ -1,11 +1,9 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { NextFunction, Request, Response } from 'express';
-import { eq, sql } from 'drizzle-orm';
-import type { DecodedIdToken } from '../lib/firebase-admin.ts';
+import { eq, lt, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import { profiles, rateLimits, sessions, users } from '../db/schema.ts';
-import { adminAuth } from '../lib/firebase-admin.ts';
 import { canAccessCommunityFeatures, isAdminOrModerator } from '../utils/pridvianRules.ts';
 import type { MembershipStatus, PrivacySettings, UserRole } from '../shared/types.ts';
 
@@ -124,7 +122,6 @@ export interface AuthenticatedUser {
 export interface AuthRequest extends Request {
   authUser?: AuthenticatedUser;
   sessionToken?: string;
-  firebaseToken?: DecodedIdToken;
 }
 
 export function extractTokenFromRequest(req: Request): string | null {
@@ -140,128 +137,8 @@ export function extractTokenFromRequest(req: Request): string | null {
   return null;
 }
 
-export async function getOrCreateFirebaseUser(decoded: DecodedIdToken): Promise<{
-  user: AuthenticatedUser;
-  isNew: boolean;
-}> {
-  if (decoded.email && decoded.email_verified === false) {
-    throw new Error('Google email address must be verified before signing in.');
-  }
-
-  const now = new Date().toISOString();
-  const uid = decoded.uid;
-  const email = (decoded.email || `${uid}@firebase.pridvian.edu`).toLowerCase();
-  const displayName =
-    (typeof decoded.name === 'string' && decoded.name.trim()) ||
-    email.split('@')[0] ||
-    'PRIDVIAN Student';
-  const avatarUrl =
-    (typeof decoded.picture === 'string' && decoded.picture.startsWith('https://')
-      ? decoded.picture
-      : '') || `/api/avatar/${encodeURIComponent(displayName)}?bg=3A2616`;
-
-  try {
-    const byUid = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
-    let userRow = byUid[0];
-    let isNew = false;
-
-    if (!userRow && email) {
-      const byEmail = await db.select().from(users).where(eq(users.email, email)).limit(1);
-      if (byEmail[0]) {
-        const [linked] = await db
-          .update(users)
-          .set({ uid, isOnline: true, lastSeenAt: now })
-          .where(eq(users.id, byEmail[0].id))
-          .returning();
-        userRow = linked;
-      }
-    }
-
-    if (!userRow) {
-      isNew = true;
-      const [upserted] = await db
-        .insert(users)
-        .values({
-          uid,
-          email,
-          passwordHash: '',
-          role: 'student',
-          membershipStatus: 'newcomer',
-          isSuspended: false,
-          isOnline: true,
-          lastSeenAt: now,
-          createdAt: now,
-        })
-        .onConflictDoUpdate({
-          target: users.uid,
-          set: { email, isOnline: true, lastSeenAt: now },
-        })
-        .returning();
-      userRow = upserted;
-    } else if (!isNew) {
-      await db
-        .update(users)
-        .set({ isOnline: true, lastSeenAt: now })
-        .where(eq(users.id, userRow.id));
-    }
-
-    await db
-      .insert(profiles)
-      .values({
-        userId: userRow.id,
-        fullName: displayName.slice(0, 80),
-        avatarUrl,
-        college: '',
-        course: '',
-        year: '',
-        bio: '',
-        skillsJson: JSON.stringify([]),
-        interestsJson: JSON.stringify([]),
-        githubUrl: '',
-        linkedinUrl: '',
-        portfolioUrl: '',
-        collaborationStatus: 'Open to Collaborate',
-        privacyJson: JSON.stringify(defaultPrivacySettings),
-        updatedAt: now,
-      })
-      .onConflictDoNothing();
-
-    const [profile] = await db
-      .select()
-      .from(profiles)
-      .where(eq(profiles.userId, userRow.id))
-      .limit(1);
-
-    return {
-      isNew,
-      user: {
-        id: userRow.id,
-        uid: userRow.uid,
-        email: userRow.email,
-        role: userRow.role,
-        membershipStatus: userRow.membershipStatus,
-        isSuspended: userRow.isSuspended,
-        fullName: profile?.fullName || displayName,
-        avatarUrl: profile?.avatarUrl || avatarUrl,
-      },
-    };
-  } catch (error) {
-    console.error('Database Firebase user upsert failed:', error);
-    throw new Error('Authentication storage failed. Please try again later.', { cause: error });
-  }
-}
-
 export async function resolveUserByToken(token: string): Promise<AuthenticatedUser | null> {
-  if (token.split('.').length === 3) {
-    try {
-      const decoded = await adminAuth.verifyIdToken(token);
-      const { user } = await getOrCreateFirebaseUser(decoded);
-      return user;
-    } catch {
-      return null;
-    }
-  }
-
+  if (!token || token.length > 256) return null;
   const tokenHash = hashSessionToken(token);
   const rows = await db
     .select({
@@ -405,16 +282,29 @@ function checkFallbackRateLimit(key: string, maxRequests: number, windowMs: numb
 /**
  * Postgres-backed rate limiter so limits persist across Vercel serverless instances.
  */
-export function createRateLimiter(maxRequests: number, windowMs: number) {
+export interface RateLimiterOptions {
+  byUser?: boolean;
+  identifier?: (req: Request) => string;
+}
+
+export function createRateLimiter(
+  maxRequests: number,
+  windowMs: number,
+  options: RateLimiterOptions = {}
+) {
   const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const authReq = req as AuthRequest;
     const clientIp =
       (typeof req.headers['x-forwarded-for'] === 'string'
         ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
         : '') ||
       req.ip ||
       'unknown';
-    const rawKey = `${clientIp}:${req.baseUrl}${req.path}`;
+    const identity =
+      options.identifier?.(req) ??
+      (options.byUser && authReq.authUser ? `user:${authReq.authUser.id}` : clientIp);
+    const rawKey = `${identity}:${req.method}:${req.baseUrl}${req.path}`;
     const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex').slice(0, 48);
 
     try {
@@ -434,6 +324,12 @@ export function createRateLimiter(maxRequests: number, windowMs: number) {
         })
         .returning({ count: rateLimits.count });
 
+      // Opportunistically prune stale limiter rows so the table stays bounded.
+      if (Math.random() < 0.02) {
+        const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        db.delete(rateLimits).where(lt(rateLimits.windowStart, cutoff)).catch(() => {});
+      }
+
       if (rows[0] && rows[0].count > maxRequests) {
         res.status(429).json({ error: 'Too many requests. Please slow down briefly.' });
         return;
@@ -447,4 +343,8 @@ export function createRateLimiter(maxRequests: number, windowMs: number) {
       next();
     }
   };
+}
+
+export function createUserRateLimiter(maxRequests: number, windowMs: number) {
+  return createRateLimiter(maxRequests, windowMs, { byUser: true });
 }

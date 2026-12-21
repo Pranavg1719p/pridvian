@@ -21,6 +21,7 @@ import {
   youtubePlaylists,
 } from '../../db/schema.ts';
 import {
+  createUserRateLimiter,
   parsePositiveIntId,
   requireAuth,
   requireSelectedMember,
@@ -36,6 +37,10 @@ import {
 
 const router = Router();
 router.use(requireAuth, requireSelectedMember);
+
+const resourceCreateLimiter = createUserRateLimiter(15, 60 * 60_000);
+const resourceModifyLimiter = createUserRateLimiter(30, 60_000);
+const resourceActionLimiter = createUserRateLimiter(90, 60_000);
 
 // ---------------- GOOGLE DRIVE RESOURCES ----------------
 
@@ -102,7 +107,7 @@ const driveSchema = z.object({
   fileType: z.string().trim().min(2).max(40).optional().default('PDF / Folder'),
 });
 
-router.post('/drive-links', async (req: AuthRequest, res) => {
+router.post('/drive-links', resourceCreateLimiter, async (req: AuthRequest, res) => {
   const parsed = driveSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide resource title, description, category, and Drive link.' });
@@ -148,7 +153,7 @@ router.post('/drive-links', async (req: AuthRequest, res) => {
   });
 });
 
-router.post('/drive-links/:id/star', async (req: AuthRequest, res) => {
+router.post('/drive-links/:id/star', resourceActionLimiter, async (req: AuthRequest, res) => {
   const rid = parsePositiveIntId(req.params.id);
   if (!rid) {
     res.status(400).json({ error: 'Invalid resource ID.' });
@@ -190,7 +195,7 @@ router.post('/drive-links/:id/star', async (req: AuthRequest, res) => {
   res.json({ starred: true });
 });
 
-router.post('/drive-links/:id/save', async (req: AuthRequest, res) => {
+router.post('/drive-links/:id/save', resourceActionLimiter, async (req: AuthRequest, res) => {
   const rid = parsePositiveIntId(req.params.id);
   if (!rid) {
     res.status(400).json({ error: 'Invalid resource ID.' });
@@ -221,7 +226,7 @@ router.post('/drive-links/:id/save', async (req: AuthRequest, res) => {
   res.json({ saved: true });
 });
 
-router.delete('/drive-links/:id', async (req: AuthRequest, res) => {
+router.delete('/drive-links/:id', resourceModifyLimiter, async (req: AuthRequest, res) => {
   const rid = parsePositiveIntId(req.params.id);
   if (!rid) {
     res.status(400).json({ error: 'Invalid resource ID.' });
@@ -240,7 +245,7 @@ router.delete('/drive-links/:id', async (req: AuthRequest, res) => {
   res.json({ ok: true });
 });
 
-router.patch('/drive-links/:id', async (req: AuthRequest, res) => {
+router.patch('/drive-links/:id', resourceModifyLimiter, async (req: AuthRequest, res) => {
   const rid = parsePositiveIntId(req.params.id);
   if (!rid) {
     res.status(400).json({ error: 'Invalid resource ID.' });
@@ -344,7 +349,7 @@ const playlistSchema = z.object({
   videoCount: z.number().int().min(1).max(500).optional().default(24),
 });
 
-router.post('/playlists', async (req: AuthRequest, res) => {
+router.post('/playlists', resourceCreateLimiter, async (req: AuthRequest, res) => {
   const parsed = playlistSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Complete playlist title, description, topic, and YouTube playlist URL.' });
@@ -392,7 +397,7 @@ router.post('/playlists', async (req: AuthRequest, res) => {
   });
 });
 
-router.patch('/playlists/:id', async (req: AuthRequest, res) => {
+router.patch('/playlists/:id', resourceModifyLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid playlist ID.' });
@@ -438,7 +443,7 @@ router.patch('/playlists/:id', async (req: AuthRequest, res) => {
   res.json({ playlist: updated });
 });
 
-router.delete('/playlists/:id', async (req: AuthRequest, res) => {
+router.delete('/playlists/:id', resourceModifyLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid playlist ID.' });
@@ -461,7 +466,7 @@ router.delete('/playlists/:id', async (req: AuthRequest, res) => {
   res.json({ ok: true });
 });
 
-router.post('/playlists/:id/save', async (req: AuthRequest, res) => {
+router.post('/playlists/:id/save', resourceActionLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid playlist ID.' });
@@ -492,7 +497,7 @@ router.post('/playlists/:id/save', async (req: AuthRequest, res) => {
   res.json({ saved: true });
 });
 
-router.post('/playlists/:id/learning-event', async (req: AuthRequest, res) => {
+router.post('/playlists/:id/learning-event', resourceActionLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid playlist ID.' });

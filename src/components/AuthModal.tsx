@@ -156,32 +156,6 @@ export function AuthModal({ open, canClose, onClose, onAuthenticated }: AuthModa
           {error && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5] space-y-2">
               <p className="leading-relaxed">{error}</p>
-              {errorCode === 'ACCOUNT_NOT_FOUND' && mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('register');
-                      setError('');
-                      setErrorCode('');
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-[#EF4444]/20 hover:bg-[#EF4444]/30 border border-[#EF4444]/40 text-[11px] font-semibold text-[#FEE2E2] transition-colors"
-                  >
-                    Create a new account instead
-                  </button>
-                )}
-              {errorCode === 'ACCOUNT_EXISTS' && mode === 'register' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('login');
-                    setError('');
-                    setErrorCode('');
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[#EF4444]/20 hover:bg-[#EF4444]/30 border border-[#EF4444]/40 text-[11px] font-semibold text-[#FEE2E2] transition-colors"
-                >
-                  Go to Sign In
-                </button>
-              )}
             </div>
           )}
 

@@ -20,6 +20,7 @@ import {
   youtubePlaylists,
 } from '../../db/schema.ts';
 import {
+  createUserRateLimiter,
   parsePositiveIntId,
   requireAuth,
   requireSelectedMember,
@@ -35,6 +36,11 @@ const router = Router();
 
 // Every community, project, and explore endpoint strictly enforces Selected Member access on the server
 router.use(requireAuth, requireSelectedMember);
+
+const socialActionLimiter = createUserRateLimiter(60, 60_000);
+const projectCreateLimiter = createUserRateLimiter(10, 60 * 60_000);
+const projectModifyLimiter = createUserRateLimiter(30, 60_000);
+const engagementLimiter = createUserRateLimiter(30, 60 * 60_000);
 
 function parseArray(raw: string): string[] {
   try {
@@ -349,7 +355,7 @@ router.get('/explore', async (req: AuthRequest, res) => {
   res.json({ students });
 });
 
-router.post('/users/:id/follow', async (req: AuthRequest, res) => {
+router.post('/users/:id/follow', socialActionLimiter, async (req: AuthRequest, res) => {
   const targetId = parsePositiveIntId(req.params.id);
   const uid = req.authUser!.id;
   if (!targetId || targetId === uid) {
@@ -394,7 +400,7 @@ router.post('/users/:id/follow', async (req: AuthRequest, res) => {
   res.json({ following: true });
 });
 
-router.post('/users/:id/block', async (req: AuthRequest, res) => {
+router.post('/users/:id/block', socialActionLimiter, async (req: AuthRequest, res) => {
   const targetId = parsePositiveIntId(req.params.id);
   const uid = req.authUser!.id;
   if (!targetId || targetId === uid) {
@@ -449,7 +455,7 @@ router.get('/communities', async (req: AuthRequest, res) => {
   });
 });
 
-router.post('/communities/:id/toggle-join', async (req: AuthRequest, res) => {
+router.post('/communities/:id/toggle-join', socialActionLimiter, async (req: AuthRequest, res) => {
   const cid = parsePositiveIntId(req.params.id);
   if (!cid) {
     res.status(400).json({ error: 'Invalid community ID.' });
@@ -585,7 +591,7 @@ const projectSchema = z.object({
   teamMembers: z.array(z.string().trim().min(1).max(60)).max(12).optional().default([]),
 });
 
-router.post('/projects', async (req: AuthRequest, res) => {
+router.post('/projects', projectCreateLimiter, async (req: AuthRequest, res) => {
   const parsed = projectSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Provide a valid project title, description (10+ chars), and category.' });
@@ -646,7 +652,7 @@ router.post('/projects', async (req: AuthRequest, res) => {
   res.status(201).json({ project: enriched });
 });
 
-router.patch('/projects/:id', async (req: AuthRequest, res) => {
+router.patch('/projects/:id', projectModifyLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid project ID.' });
@@ -693,7 +699,7 @@ router.patch('/projects/:id', async (req: AuthRequest, res) => {
   res.json({ project: enriched });
 });
 
-router.delete('/projects/:id', async (req: AuthRequest, res) => {
+router.delete('/projects/:id', projectModifyLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid project ID.' });
@@ -712,7 +718,7 @@ router.delete('/projects/:id', async (req: AuthRequest, res) => {
   res.json({ ok: true });
 });
 
-router.post('/projects/:id/rate', async (req: AuthRequest, res) => {
+router.post('/projects/:id/rate', socialActionLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid project ID.' });
@@ -769,7 +775,7 @@ router.post('/projects/:id/rate', async (req: AuthRequest, res) => {
   res.json({ project: enriched });
 });
 
-router.post('/projects/:id/feedback', async (req: AuthRequest, res) => {
+router.post('/projects/:id/feedback', engagementLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid project ID.' });
@@ -817,7 +823,7 @@ router.post('/projects/:id/feedback', async (req: AuthRequest, res) => {
   });
 });
 
-router.post('/projects/:id/updates', async (req: AuthRequest, res) => {
+router.post('/projects/:id/updates', engagementLimiter, async (req: AuthRequest, res) => {
   const pid = parsePositiveIntId(req.params.id);
   if (!pid) {
     res.status(400).json({ error: 'Invalid project ID.' });
