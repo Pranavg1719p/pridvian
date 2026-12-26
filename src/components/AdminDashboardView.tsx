@@ -29,12 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import type {
-  AcademicDetailsRecord,
-  EngineeringAssessmentAdminResponse,
-  EngineeringAssessmentAdminRow,
-  UserProfile,
-} from '../shared/types';
+import type { AcademicDetailsRecord, UserProfile } from '../shared/types';
 import { Avatar } from './Avatar';
 
 interface AdminOverview {
@@ -351,9 +346,9 @@ function formatJoined(value: string) {
 export function AdminDashboardView({ user }: AdminDashboardViewProps) {
   const [data, setData] = useState<AdminOverview | null>(null);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<
-    'overview' | 'users' | 'assessments' | 'reports' | 'audit' | 'community'
-  >('overview');
+  const [tab, setTab] = useState<'overview' | 'users' | 'reports' | 'audit' | 'community'>(
+    'overview'
+  );
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -365,12 +360,6 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
     academicDetails: AcademicDetailsRecord;
   } | null>(null);
   const [loadingForm, setLoadingForm] = useState(false);
-  const [assessmentsData, setAssessmentsData] =
-    useState<EngineeringAssessmentAdminResponse | null>(null);
-  const [assessmentsLoading, setAssessmentsLoading] = useState(false);
-  const [assessmentsError, setAssessmentsError] = useState('');
-  const [inspectedAssessment, setInspectedAssessment] =
-    useState<EngineeringAssessmentAdminRow | null>(null);
 
   const inspectAcademicForm = async (userId: number) => {
     setLoadingForm(true);
@@ -407,30 +396,6 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
   useEffect(() => {
     load();
   }, []);
-
-  const loadAssessments = async () => {
-    if (user.role !== 'admin') return;
-    setAssessmentsError('');
-    setAssessmentsLoading(true);
-    try {
-      const res = await apiFetch<EngineeringAssessmentAdminResponse>(
-        '/api/admin/engineering-assessments'
-      );
-      setAssessmentsData(res);
-    } catch (err) {
-      setAssessmentsError(
-        err instanceof Error ? err.message : 'Unable to load engineering assessments.'
-      );
-    } finally {
-      setAssessmentsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (tab === 'assessments' && user.role === 'admin') {
-      void loadAssessments();
-    }
-  }, [tab, user.role]);
 
   const saveDiscordInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -585,11 +550,8 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
         </div>
         <button
           type="button"
-          onClick={() => {
-            void load();
-            if (tab === 'assessments' && user.role === 'admin') void loadAssessments();
-          }}
-          disabled={refreshing || assessmentsLoading}
+          onClick={() => load()}
+          disabled={refreshing}
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#1C1510]/75 border border-white/[0.1] text-xs font-semibold text-[#F8FAFC] hover:border-[#F59E08]/45 disabled:opacity-60"
         >
           <RefreshCw className={`w-3.5 h-3.5 text-[#F59E08] ${refreshing ? 'animate-spin' : ''}`} />
@@ -631,9 +593,6 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
           {[
             { id: 'overview' as const, label: 'Overview & Charts' },
             { id: 'users' as const, label: 'Members & Selection' },
-            ...(user.role === 'admin'
-              ? [{ id: 'assessments' as const, label: 'Engineering Assessments' }]
-              : []),
             { id: 'reports' as const, label: `Reports (${data?.stats.openReportsCount || 0})` },
             { id: 'audit' as const, label: 'Audit Logs' },
             { id: 'community' as const, label: 'Community' },
@@ -1091,174 +1050,6 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
         </div>
       )}
 
-      {/* ENGINEERING ASSESSMENTS — ADMIN ONLY */}
-      {tab === 'assessments' && user.role === 'admin' && (
-        <div className="space-y-4">
-          {assessmentsError && (
-            <div className="p-4 rounded-2xl bg-[#EF4444]/15 border border-[#EF4444]/35 text-xs text-[#FCA5A5]">
-              {assessmentsError}
-            </div>
-          )}
-
-          {assessmentsLoading && !assessmentsData ? (
-            <div className="p-8 rounded-2xl bg-[#1C1510]/75 border border-white/[0.08] text-center text-xs text-[#B8ABA0]">
-              Loading engineering assessments...
-            </div>
-          ) : (
-            <>
-              {assessmentsData && (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  {[
-                    {
-                      label: 'Total Submissions',
-                      val: assessmentsData.meta.count,
-                      color: '#F8FAFC',
-                    },
-                    {
-                      label: 'Passed Threshold',
-                      val: assessmentsData.meta.passed,
-                      color: '#34D399',
-                    },
-                    {
-                      label: 'Auto-Selected',
-                      val: assessmentsData.meta.autoSelected,
-                      color: '#F59E08',
-                    },
-                    {
-                      label: 'Provisional Threshold',
-                      val: `${assessmentsData.meta.threshold}%`,
-                      color: '#60A5FA',
-                    },
-                  ].map((sItem) => (
-                    <div
-                      key={sItem.label}
-                      className="p-4 rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.08]"
-                    >
-                      <div className="text-[11px] text-[#B8ABA0]">{sItem.label}</div>
-                      <div
-                        className="font-display font-bold text-2xl mt-1 tabular-nums"
-                        style={{ color: sItem.color }}
-                      >
-                        {sItem.val}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="rounded-2xl bg-[#1C1510]/75 backdrop-blur-md border border-white/[0.08] overflow-x-auto">
-                <div className="px-4 pt-4 pb-3 border-b border-white/[0.07] flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="font-display font-semibold text-sm text-[#F8FAFC] flex items-center gap-2">
-                      <FileSpreadsheet className="w-4 h-4 text-[#F59E08]" />
-                      <span>Engineering Assessment Results</span>
-                    </h2>
-                    <p className="text-[11px] text-[#B8ABA0] mt-0.5">
-                      Admin-only marking view. Scores and answer keys are never shown to students.
-                      Assessment mix: {assessmentsData?.meta.aiEraWeight ?? 80}% AI-era +{' '}
-                      {assessmentsData?.meta.fundamentalsWeight ?? 20}% old-school fundamentals.
-                      Auto-selection uses the provisional {assessmentsData?.meta.threshold ?? 70}%
-                      threshold ({assessmentsData?.meta.version || 'engineering-v1.0'}) and should
-                      be reviewed before high-stakes use.
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F59E08]/12 border border-[#F59E08]/30 text-[10px] font-semibold text-[#FBBF24]">
-                    <ShieldCheck className="w-3 h-3" />
-                    Admin only
-                  </span>
-                </div>
-
-                <table className="w-full text-left border-collapse min-w-[860px]">
-                  <thead>
-                    <tr className="border-b border-white/[0.08] text-[11px] text-[#B8ABA0]">
-                      <th className="py-3 px-4">Engineering Student</th>
-                      <th className="py-3 px-4">Branch / College</th>
-                      <th className="py-3 px-4">Score</th>
-                      <th className="py-3 px-4">Result</th>
-                      <th className="py-3 px-4">Membership</th>
-                      <th className="py-3 px-4">Submitted</th>
-                      <th className="py-3 px-4 text-right">Review</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/[0.06] text-xs">
-                    {!assessmentsData || assessmentsData.assessments.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-[#B8ABA0]">
-                          No engineering assessment submissions yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      assessmentsData.assessments.map((a) => (
-                        <tr key={a.id} className="hover:bg-[#2A1F17]/80/40">
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-[#F8FAFC]">{a.fullName}</div>
-                            <div className="text-[#B8ABA0]">{a.email}</div>
-                          </td>
-                          <td className="py-3 px-4 text-[#D1D5DB]">
-                            <div>{a.details.branch || a.profile.course || '—'}</div>
-                            <div className="text-[11px] text-[#8C7F75]">
-                              {a.details.college || a.profile.college || '—'}
-                              {a.details.year || a.profile.year
-                                ? ` · ${a.details.year || a.profile.year}`
-                                : ''}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="font-display font-bold text-base text-[#F59E08] tabular-nums">
-                              {a.score}%
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-semibold text-[10px] ${
-                                a.passed
-                                  ? 'bg-[#34D399]/15 text-[#6EE7B7]'
-                                  : 'bg-[#EF4444]/15 text-[#FCA5A5]'
-                              }`}
-                            >
-                              {a.passed ? 'Passed' : 'Below threshold'}
-                            </span>
-                            {a.autoSelected && (
-                              <div className="text-[10px] text-[#F59E08] mt-1">
-                                Auto-selected by form
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-semibold text-[10px] ${
-                                a.membershipStatus === 'selected'
-                                  ? 'bg-[#34D399]/15 text-[#6EE7B7]'
-                                  : 'bg-[#60A5FA]/15 text-[#93C5FD]'
-                              }`}
-                            >
-                              {a.membershipStatus === 'selected' ? 'Selected Member' : 'Newcomer'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-[#B8ABA0] whitespace-nowrap">
-                            {new Date(a.submittedAt).toLocaleString()}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => setInspectedAssessment(a)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#15100C]/85 border border-white/[0.12] text-[#F8FAFC] hover:border-[#F59E08]/45"
-                            >
-                              <ClipboardList className="w-3.5 h-3.5 text-[#F59E08]" />
-                              View Answers
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
       {/* REPORTS MODERATION */}
       {tab === 'reports' && data && (
         <div className="space-y-3">
@@ -1416,161 +1207,6 @@ export function AdminDashboardView({ user }: AdminDashboardViewProps) {
               </div>
             ))
           )}
-        </div>
-      )}
-
-      {inspectedAssessment && user.role === 'admin' && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Engineering Assessment Result"
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120D0A]/85 backdrop-blur-md"
-        >
-          <div className="w-full max-w-3xl max-h-[90dvh] overflow-y-auto rounded-3xl bg-[#1C1510]/95 border border-white/[0.12] shadow-2xl p-4 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-3">
-              <div>
-                <h2 className="font-display font-bold text-lg text-[#F8FAFC]">
-                  {inspectedAssessment.fullName} — Engineering Assessment
-                </h2>
-                <p className="text-xs text-[#B8ABA0]">
-                  {inspectedAssessment.email} · Submitted{' '}
-                  {new Date(inspectedAssessment.submittedAt).toLocaleString()} ·{' '}
-                  {inspectedAssessment.assessmentVersion}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setInspectedAssessment(null)}
-                aria-label="Close engineering assessment result"
-                className="p-2 rounded-xl text-[#B8ABA0] hover:text-[#F8FAFC] hover:bg-white/[0.08]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3.5 rounded-xl bg-black/25 border border-white/[0.08]">
-                <div className="text-[11px] text-[#B8ABA0]">Weighted Score</div>
-                <div className="font-display font-bold text-2xl text-[#F59E08] tabular-nums mt-0.5">
-                  {inspectedAssessment.score}%
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/25 border border-white/[0.08]">
-                <div className="text-[11px] text-[#B8ABA0]">Result</div>
-                <div
-                  className={`font-semibold text-sm mt-1.5 ${
-                    inspectedAssessment.passed ? 'text-[#6EE7B7]' : 'text-[#FCA5A5]'
-                  }`}
-                >
-                  {inspectedAssessment.passed ? 'Passed' : 'Below threshold'}
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/25 border border-white/[0.08]">
-                <div className="text-[11px] text-[#B8ABA0]">Auto-Selected</div>
-                <div className="font-semibold text-sm text-[#F8FAFC] mt-1.5">
-                  {inspectedAssessment.autoSelected ? 'Yes' : 'No'}
-                </div>
-              </div>
-              <div className="p-3.5 rounded-xl bg-black/25 border border-white/[0.08]">
-                <div className="text-[11px] text-[#B8ABA0]">Membership</div>
-                <div className="font-semibold text-sm text-[#F8FAFC] mt-1.5 capitalize">
-                  {inspectedAssessment.membershipStatus}
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-black/25 border border-white/[0.08] text-xs space-y-1.5">
-              <div className="font-semibold text-[#F59E08]">Candidate Details</div>
-              <div className="text-[#D6CBC2]">
-                Branch: {inspectedAssessment.details.branch || inspectedAssessment.profile.course || '—'}{' '}
-                · Year: {inspectedAssessment.details.year || inspectedAssessment.profile.year || '—'}
-              </div>
-              <div className="text-[#D6CBC2]">
-                College: {inspectedAssessment.details.college || inspectedAssessment.profile.college || '—'}
-              </div>
-              {inspectedAssessment.details.projectUrl && (
-                <div className="text-[#D6CBC2] break-all">
-                  Project link:{' '}
-                  <a
-                    href={inspectedAssessment.details.projectUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#F59E08] underline"
-                  >
-                    {inspectedAssessment.details.projectUrl}
-                  </a>
-                </div>
-              )}
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-black/25 border border-white/[0.08] space-y-2.5">
-              <div className="font-semibold text-[#F59E08] text-xs">Section Breakdown</div>
-              {inspectedAssessment.sectionScores.map((sec) => (
-                <div key={sec.sectionId}>
-                  <div className="flex items-center justify-between gap-2 text-[11px] mb-1">
-                    <span className="text-[#D1D5DB]">
-                      {sec.title}
-                      {typeof sec.weight === 'number' && (
-                        <span className="text-[#8C7F75]"> · weight {sec.weight}%</span>
-                      )}
-                    </span>
-                    <span className="text-[#F8FAFC] font-semibold tabular-nums">
-                      {sec.correct}/{sec.total} ({sec.percent}%)
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-[#F59E08] to-[#FBBF24]"
-                      style={{ width: `${sec.percent}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-2">
-              <div className="font-semibold text-[#F59E08] text-xs">Question-by-Question Review</div>
-              {inspectedAssessment.grading.map((g, index) => (
-                <div
-                  key={g.questionId}
-                  className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
-                    g.isCorrect
-                      ? 'bg-[#34D399]/8 border-[#34D399]/25'
-                      : 'bg-[#EF4444]/8 border-[#EF4444]/25'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="text-[#F8FAFC] font-medium leading-relaxed">
-                      {index + 1}. {g.prompt}
-                    </div>
-                    <span
-                      className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-semibold ${
-                        g.isCorrect
-                          ? 'bg-[#34D399]/15 text-[#6EE7B7]'
-                          : 'bg-[#EF4444]/15 text-[#FCA5A5]'
-                      }`}
-                    >
-                      {g.isCorrect ? 'Correct' : 'Incorrect'}
-                    </span>
-                  </div>
-                  <div className="text-[#D1D5DB]">
-                    <span className="text-[#8C7F75]">Candidate:</span> {g.selectedValue}.{' '}
-                    {g.selectedText}
-                  </div>
-                  <div className="text-[#D1D5DB]">
-                    <span className="text-[#8C7F75]">Correct:</span> {g.correctValue}.{' '}
-                    {g.correctText}
-                  </div>
-                  <div className="text-[11px] text-[#B8ABA0] leading-relaxed">{g.explanation}</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="p-3 rounded-xl bg-[#F59E08]/10 border border-[#F59E08]/30 text-[11px] text-[#FDE68A] leading-relaxed">
-              Provisional marking key. Auto-selection threshold is {assessmentsData?.meta.threshold ?? 70}%.
-              Review flagged or borderline cases before treating this as a final admission decision.
-            </div>
-          </div>
         </div>
       )}
 
