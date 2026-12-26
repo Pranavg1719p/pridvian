@@ -31,6 +31,7 @@ import { DiscordView } from './components/DiscordView';
 import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AcademicFormView } from './components/AcademicFormView';
+import { EngineeringAssessmentFormView } from './components/EngineeringAssessmentFormView';
 import { QuickRateModal, ReportModal } from './components/QuickModals';
 
 export default function App() {
@@ -266,9 +267,10 @@ export default function App() {
     );
   }
 
-  // Newcomers may access student form, profile & settings freely; all community tabs show locked overlay
+  // Newcomers may access the student form, engineering assessment, profile & settings freely; all community tabs show locked overlay
   const isProtectedTab =
     activeTab !== 'academic-form' &&
+    activeTab !== 'engineering-form' &&
     activeTab !== 'profile' &&
     activeTab !== 'admin';
   const showNewcomerOverlay = isLocked && isProtectedTab;
@@ -451,6 +453,17 @@ export default function App() {
                 if (updatedUser) setUser(updatedUser);
                 void refreshProtectedData();
               }}
+            />
+          )}
+
+          {activeTab === 'engineering-form' && (
+            <EngineeringAssessmentFormView
+              user={user}
+              onSubmitted={(updatedUser) => {
+                if (updatedUser) setUser(updatedUser);
+                void refreshProtectedData();
+              }}
+              onGoHome={() => setActiveTab('home')}
             />
           )}
 

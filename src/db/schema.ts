@@ -1,5 +1,6 @@
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   pgTable,
@@ -505,6 +506,26 @@ export const academicDetails = pgTable('academic_details', {
   careerGoal: text('career_goal').notNull().default(''),
   updatedAt: text('updated_at').notNull(),
 });
+
+export const engineeringAssessments = pgTable(
+  'engineering_assessments',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    responsesJson: text('responses_json').notNull().default('{}'),
+    gradingJson: text('grading_json').notNull().default('[]'),
+    sectionScoresJson: text('section_scores_json').notNull().default('[]'),
+    detailsJson: text('details_json').notNull().default('{}'),
+    score: doublePrecision('score').notNull().default(0),
+    passed: boolean('passed').notNull().default(false),
+    autoSelected: boolean('auto_selected').notNull().default(false),
+    assessmentVersion: text('assessment_version').notNull().default('engineering-v1.0'),
+    submittedAt: text('submitted_at').notNull(),
+  },
+  (t) => [uniqueIndex('uq_engineering_assessment_user').on(t.userId)]
+);
 
 export const rateLimits = pgTable(
   'rate_limits',

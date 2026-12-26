@@ -13,6 +13,7 @@ export type NavTab =
   | 'youtube-playlists'
   | 'leaderboards'
   | 'academic-form'
+  | 'engineering-form'
   | 'profile'
   | 'settings'
   | 'admin';
@@ -309,3 +310,92 @@ export interface AcademicDetailsRecord {
   updatedAt: string;
 }
 
+export interface EngineeringFormOption {
+  value: string;
+  label: string;
+}
+
+export interface EngineeringFormQuestion {
+  id: string;
+  prompt: string;
+  options: EngineeringFormOption[];
+}
+
+export interface EngineeringFormSection {
+  id: string;
+  title: string;
+  description: string;
+  questions: EngineeringFormQuestion[];
+}
+
+export interface EngineeringAssessmentFormPayload {
+  version: string;
+  title: string;
+  intro: string;
+  estimatedMinutes: number;
+  instructions: string[];
+  sections: EngineeringFormSection[];
+}
+
+export interface EngineeringAssessmentSubmissionSummary {
+  submitted: true;
+  submittedAt: string;
+  assessmentVersion: string;
+  membershipStatus: MembershipStatus;
+}
+
+export interface EngineeringAssessmentStatusResponse {
+  form: EngineeringAssessmentFormPayload;
+  submission: EngineeringAssessmentSubmissionSummary | null;
+}
+
+export interface EngineeringAssessmentAdminRow {
+  id: number;
+  userId: number;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  membershipStatus: MembershipStatus;
+  isSuspended: boolean;
+  profile: { college: string; course: string; year: string };
+  details: { college?: string; branch?: string; year?: string; projectUrl?: string };
+  score: number;
+  passed: boolean;
+  autoSelected: boolean;
+  assessmentVersion: string;
+  submittedAt: string;
+  sectionScores: Array<{
+    sectionId: string;
+    title: string;
+    track?: 'ai_era' | 'fundamentals';
+    weight?: number;
+    correct: number;
+    total: number;
+    percent: number;
+  }>;
+  grading: Array<{
+    questionId: string;
+    sectionId: string;
+    sectionTitle: string;
+    prompt: string;
+    selectedValue: string;
+    selectedText: string;
+    correctValue: string;
+    correctText: string;
+    isCorrect: boolean;
+    explanation: string;
+  }>;
+}
+
+export interface EngineeringAssessmentAdminResponse {
+  assessments: EngineeringAssessmentAdminRow[];
+  meta: {
+    count: number;
+    passed: number;
+    autoSelected: number;
+    threshold: number;
+    version: string;
+    aiEraWeight: number;
+    fundamentalsWeight: number;
+  };
+}

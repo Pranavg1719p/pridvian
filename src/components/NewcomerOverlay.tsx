@@ -1,4 +1,4 @@
-import { FileSpreadsheet, Lock, LogOut, User as UserIcon } from 'lucide-react';
+import { ClipboardCheck, FileSpreadsheet, Lock, LogOut, User as UserIcon } from 'lucide-react';
 import type { NavTab } from '../shared/types';
 
 interface NewcomerOverlayProps {
@@ -32,17 +32,26 @@ export function NewcomerOverlay({ onSelectTab, onLogout }: NewcomerOverlayProps)
           </h2>
           <p className="text-sm text-[#B8ABA0] leading-relaxed">
             Community sections remain locked for your account. Meanwhile, you can keep your profile
-            up to date and complete your student details form.
+            up to date and complete your student details or engineering assessment form.
           </p>
         </div>
 
         <div className="space-y-2.5 pt-1">
           <button
             type="button"
-            onClick={() => onSelectTab('academic-form')}
+            onClick={() => onSelectTab('engineering-form')}
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#F59E08] to-[#FF7A00] hover:brightness-110 text-[#140D07] font-semibold text-xs transition-all"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <ClipboardCheck className="w-4 h-4" />
+            <span>Complete Engineering Assessment</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab('academic-form')}
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#2A1F17]/80 hover:bg-[#252B38] border border-white/[0.08] text-[#F8FAFC] font-medium text-xs transition-colors"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-[#F59E08]" />
             <span>Complete Student &amp; Academic Form</span>
           </button>
 

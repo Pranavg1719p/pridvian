@@ -8,6 +8,7 @@ import resourceRoutes from './routes/resourceRoutes.ts';
 import collabRoutes from './routes/collabRoutes.ts';
 import adminRoutes from './routes/adminRoutes.ts';
 import publicConfigRoutes from './routes/publicConfigRoutes.ts';
+import engineeringAssessmentRoutes from './routes/engineeringAssessmentRoutes.ts';
 
 function escapeXml(unsafe: string): string {
   return unsafe.replace(/[<>&'"]/g, (c) => {
@@ -124,6 +125,7 @@ export function createApp() {
 
   app.use('/api', publicConfigRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/engineering-assessment', engineeringAssessmentRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api', communityRoutes);
   app.use('/api', resourceRoutes);

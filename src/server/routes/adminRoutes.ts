@@ -8,6 +8,7 @@ import {
   appSettings,
   communities,
   driveResources,
+  engineeringAssessments,
   messages,
   notifications,
   profiles,
@@ -28,6 +29,12 @@ import {
   type AuthRequest,
 } from '../auth.ts';
 import { loadAcademicDetails } from './authRoutes.ts';
+import {
+  ENGINEERING_AI_ERA_WEIGHT,
+  ENGINEERING_ASSESSMENT_VERSION,
+  ENGINEERING_AUTO_SELECT_THRESHOLD,
+  ENGINEERING_FUNDAMENTALS_WEIGHT,
+} from '../engineeringAssessment.ts';
 import {
   DISCORD_SETTING_KEY,
   getDiscordInviteUrlSetting,
@@ -503,6 +510,108 @@ router.post('/settings/discord', requireAdmin, asyncHandler(async (req: AuthRequ
   });
 
   res.json({ ok: true, discordInviteUrl: raw });
+}));
+
+
+// Engineering assessment results are strictly restricted to administrators.
+// Scoring keys, thresholds and candidate answers must never be exposed to students/moderators.
+router.get('/engineering-assessments', requireAdmin, asyncHandler(async (req: AuthRequest, res) => {
+  const rows = await db
+    .select({
+      id: engineeringAssessments.id,
+      userId: engineeringAssessments.userId,
+      fullName: profiles.fullName,
+      email: users.email,
+      role: users.role,
+      membershipStatus: users.membershipStatus,
+      isSuspended: users.isSuspended,
+      profileCollege: profiles.college,
+      profileCourse: profiles.course,
+      profileYear: profiles.year,
+      responsesJson: engineeringAssessments.responsesJson,
+      gradingJson: engineeringAssessments.gradingJson,
+      sectionScoresJson: engineeringAssessments.sectionScoresJson,
+      detailsJson: engineeringAssessments.detailsJson,
+      score: engineeringAssessments.score,
+      passed: engineeringAssessments.passed,
+      autoSelected: engineeringAssessments.autoSelected,
+      assessmentVersion: engineeringAssessments.assessmentVersion,
+      submittedAt: engineeringAssessments.submittedAt,
+    })
+    .from(engineeringAssessments)
+    .innerJoin(users, eq(engineeringAssessments.userId, users.id))
+    .leftJoin(profiles, eq(engineeringAssessments.userId, profiles.userId))
+    .orderBy(desc(engineeringAssessments.submittedAt));
+
+  const parse = <T,>(raw: string, fallback: T): T => {
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return fallback;
+    }
+  };
+
+  const assessments = rows.map((row) => ({
+    id: row.id,
+    userId: row.userId,
+    fullName: row.fullName || row.email,
+    email: row.email,
+    role: row.role,
+    membershipStatus: row.membershipStatus,
+    isSuspended: row.isSuspended,
+    profile: {
+      college: row.profileCollege || '',
+      course: row.profileCourse || '',
+      year: row.profileYear || '',
+    },
+    details: parse<{ college?: string; branch?: string; year?: string; projectUrl?: string }>(
+      row.detailsJson,
+      {}
+    ),
+    score: row.score,
+    passed: row.passed,
+    autoSelected: row.autoSelected,
+    assessmentVersion: row.assessmentVersion,
+    submittedAt: row.submittedAt,
+    sectionScores: parse<
+      Array<{
+        sectionId: string;
+        title: string;
+        track: 'ai_era' | 'fundamentals';
+        weight: number;
+        correct: number;
+        total: number;
+        percent: number;
+      }>
+    >(row.sectionScoresJson, []),
+    grading: parse<
+      Array<{
+        questionId: string;
+        sectionId: string;
+        sectionTitle: string;
+        prompt: string;
+        selectedValue: string;
+        selectedText: string;
+        correctValue: string;
+        correctText: string;
+        isCorrect: boolean;
+        explanation: string;
+      }>
+    >(row.gradingJson, []),
+  }));
+
+  res.json({
+    assessments,
+    meta: {
+      count: assessments.length,
+      passed: assessments.filter((a) => a.passed).length,
+      autoSelected: assessments.filter((a) => a.autoSelected).length,
+      threshold: ENGINEERING_AUTO_SELECT_THRESHOLD,
+      version: ENGINEERING_ASSESSMENT_VERSION,
+      aiEraWeight: ENGINEERING_AI_ERA_WEIGHT,
+      fundamentalsWeight: ENGINEERING_FUNDAMENTALS_WEIGHT,
+    },
+  });
 }));
 
 export default router;
