@@ -28,7 +28,8 @@ import { LeaderboardsView } from './components/LeaderboardsView';
 import { TeamsView } from './components/TeamsView';
 import { MessagesView } from './components/MessagesView';
 import { DiscordView } from './components/DiscordView';
-import { ProfileView, SettingsView } from './components/ProfileAndSettingsView';
+import { SettingsView } from './components/ProfileAndSettingsView';
+import { ProfilePageView } from './components/ProfilePageView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { AcademicFormView } from './components/AcademicFormView';
 import { QuickRateModal, ReportModal } from './components/QuickModals';
@@ -37,6 +38,7 @@ export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [booting, setBooting] = useState(true);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [profileUserId, setProfileUserId] = useState<number | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -70,7 +72,13 @@ export default function App() {
 
   const handleSelectTab = useCallback((tab: NavTab) => {
     if (tab === 'messages') setOpenConversationId(null);
+    if (tab === 'profile') setProfileUserId(null);
     setActiveTab(tab);
+  }, []);
+
+  const handleOpenProfile = useCallback((userId?: number) => {
+    setProfileUserId(userId ?? null);
+    setActiveTab('profile');
   }, []);
 
   const refreshProtectedData = useCallback(async () => {
@@ -206,6 +214,7 @@ export default function App() {
     setAuthToken(null);
     setUser(null);
     setDashboard(null);
+    setProfileUserId(null);
     setActiveTab('home');
     setAuthModalOpen(true);
   };
@@ -373,6 +382,7 @@ export default function App() {
               onOpenProject={handleOpenProject}
               onOpenCreateTeam={handleOpenCreateTeam}
               onOpenDirectMessage={handleOpenDirectMessage}
+              onOpenProfile={handleOpenProfile}
               onToggleHideWatchStats={handleToggleHideWatchStats}
               discordInviteUrl={discordInviteUrl}
             />
@@ -381,6 +391,7 @@ export default function App() {
           {!showNewcomerOverlay && activeTab === 'explore' && (
             <ExploreView
               onOpenDirectMessage={handleOpenDirectMessage}
+              onOpenProfile={handleOpenProfile}
               onReportItem={(targetType, targetId, label) =>
                 setReportTarget({ targetType, targetId, label })
               }
@@ -471,10 +482,16 @@ export default function App() {
           )}
 
           {activeTab === 'profile' && (
-            <ProfileView
+            <ProfilePageView
               user={user}
+              profileUserId={isLocked ? null : profileUserId}
               onUserUpdated={setUser}
               onOpenAcademicForm={() => setActiveTab('academic-form')}
+              onOpenDirectMessage={handleOpenDirectMessage}
+              onBack={() => {
+                setProfileUserId(null);
+                setActiveTab(isLocked ? 'home' : 'explore');
+              }}
             />
           )}
 

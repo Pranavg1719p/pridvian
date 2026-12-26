@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Trophy,
   Users,
+  UserRound,
   UsersRound,
   Youtube,
   X,
@@ -41,6 +42,7 @@ const NAV_ITEMS: Array<{ id: NavTab; label: string; icon: typeof Home; lockable:
   { id: 'teams', label: 'Teams', icon: UsersRound, lockable: true },
   { id: 'messages', label: 'Messages', icon: MessageSquare, lockable: true },
   { id: 'discord', label: 'Discord', icon: Headphones, lockable: true },
+  { id: 'profile', label: 'Profile', icon: UserRound, lockable: false },
   { id: 'academic-form', label: 'Student Form', icon: FileSpreadsheet, lockable: false },
   { id: 'settings', label: 'Settings', icon: Settings, lockable: false },
 ];

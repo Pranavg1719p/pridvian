@@ -76,6 +76,7 @@ interface HomeDashboardProps {
   onOpenProject: (projectId: number) => void;
   onOpenCreateTeam: () => void;
   onOpenDirectMessage: (userId: number, fullName?: string) => void;
+  onOpenProfile: (userId?: number) => void;
   onToggleHideWatchStats?: () => void;
   discordInviteUrl?: string;
 }
@@ -91,6 +92,7 @@ export function HomeDashboard({
   onOpenProject,
   onOpenCreateTeam,
   onOpenDirectMessage,
+  onOpenProfile,
   onToggleHideWatchStats,
   discordInviteUrl,
 }: HomeDashboardProps) {
@@ -809,12 +811,8 @@ export function HomeDashboard({
                 <button
                   key={m.userId}
                   type="button"
-                  title={`Message ${m.fullName}`}
-                  onClick={() =>
-                    m.userId === user.userId
-                      ? onSelectTab('profile')
-                      : onOpenDirectMessage(m.userId, m.fullName)
-                  }
+                  title={`View ${m.fullName}'s profile`}
+                  onClick={() => onOpenProfile(m.userId)}
                   className="rounded-full hover:scale-105 transition-transform"
                 >
                   <Avatar src={m.avatarUrl} name={m.fullName} size="md" online />

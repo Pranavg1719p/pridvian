@@ -3,7 +3,7 @@ import { useState } from 'react';
 interface AvatarProps {
   src?: string;
   name: string;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl';
   online?: boolean;
   className?: string;
 }
@@ -14,6 +14,7 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
   md: 'w-10 h-10 text-sm',
   lg: 'w-14 h-14 text-base',
   xl: 'w-16 h-16 text-lg',
+  '2xl': 'w-24 h-24 text-2xl',
 };
 
 export function Avatar({ src, name, size = 'md', online, className = '' }: AvatarProps) {

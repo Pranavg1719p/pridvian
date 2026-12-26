@@ -19,9 +19,10 @@ interface ProfileViewProps {
   user: UserProfile;
   onUserUpdated: (user: UserProfile) => void;
   onOpenAcademicForm?: () => void;
+  onCancelEdit?: () => void;
 }
 
-export function ProfileView({ user, onUserUpdated, onOpenAcademicForm }: ProfileViewProps) {
+export function ProfileView({ user, onUserUpdated, onOpenAcademicForm, onCancelEdit }: ProfileViewProps) {
   const [fullName, setFullName] = useState(user.fullName);
   const [college, setCollege] = useState(user.college);
   const [course, setCourse] = useState(user.course);
@@ -87,16 +88,27 @@ export function ProfileView({ user, onUserUpdated, onOpenAcademicForm }: Profile
             </div>
           </div>
         </div>
-        {onOpenAcademicForm && (
-          <button
-            type="button"
-            onClick={onOpenAcademicForm}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F59E08]/15 hover:bg-[#F59E08]/25 border border-[#F59E08]/40 text-xs font-semibold text-[#FBBF24] transition-colors"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            <span>10th / 12th / Exam Form</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {onCancelEdit && (
+            <button
+              type="button"
+              onClick={onCancelEdit}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/[0.12] text-xs font-semibold text-[#F8FAFC] transition-colors"
+            >
+              Back to Profile
+            </button>
+          )}
+          {onOpenAcademicForm && (
+            <button
+              type="button"
+              onClick={onOpenAcademicForm}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#F59E08]/15 hover:bg-[#F59E08]/25 border border-[#F59E08]/40 text-xs font-semibold text-[#FBBF24] transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>10th / 12th / Exam Form</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <form

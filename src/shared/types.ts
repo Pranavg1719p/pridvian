@@ -75,6 +75,32 @@ export interface PublicStudentCard {
   isBlocked?: boolean;
 }
 
+export interface PublicProfileProject {
+  id: number;
+  title: string;
+  description: string;
+  category: string;
+  technologies: string[];
+  githubUrl: string;
+  demoUrl: string;
+  averageRating: number;
+  ratingCount: number;
+  viewCount: number;
+  createdAt: string;
+}
+
+export interface PublicProfileCommunity {
+  id: number;
+  slug: string;
+  name: string;
+  iconKey: string;
+}
+
+export interface PublicProfileDetail extends PublicStudentCard {
+  projects: PublicProfileProject[];
+  communities: PublicProfileCommunity[];
+}
+
 export interface CommunityItem {
   id: number;
   slug: string;

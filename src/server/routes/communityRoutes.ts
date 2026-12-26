@@ -364,6 +364,116 @@ router.get('/explore', async (req: AuthRequest, res) => {
   res.json({ students });
 });
 
+router.get('/explore/:id', async (req: AuthRequest, res) => {
+  const targetId = parsePositiveIntId(req.params.id);
+  const uid = req.authUser!.id;
+  if (!targetId) {
+    res.status(400).json({ error: 'Invalid member ID.' });
+    return;
+  }
+
+  const [row] = await db
+    .select({
+      userId: users.id,
+      fullName: profiles.fullName,
+      avatarUrl: profiles.avatarUrl,
+      college: profiles.college,
+      course: profiles.course,
+      year: profiles.year,
+      bio: profiles.bio,
+      skillsJson: profiles.skillsJson,
+      interestsJson: profiles.interestsJson,
+      githubUrl: profiles.githubUrl,
+      linkedinUrl: profiles.linkedinUrl,
+      portfolioUrl: profiles.portfolioUrl,
+      collaborationStatus: profiles.collaborationStatus,
+      privacyJson: profiles.privacyJson,
+      isOnline: users.isOnline,
+      lastSeenAt: users.lastSeenAt,
+      membershipStatus: users.membershipStatus,
+    })
+    .from(users)
+    .innerJoin(profiles, eq(users.id, profiles.userId))
+    .where(
+      and(
+        eq(users.id, targetId),
+        eq(users.membershipStatus, 'selected'),
+        eq(users.isSuspended, false)
+      )
+    )
+    .limit(1);
+
+  if (!row) {
+    res.status(404).json({ error: 'Member profile not found.' });
+    return;
+  }
+
+  const isSelf = targetId === uid;
+  let privacy = { showCollege: true, showGithub: true, showLinkedin: true };
+  try {
+    privacy = { ...privacy, ...JSON.parse(row.privacyJson) };
+  } catch {
+    // defaults
+  }
+
+  const [follows, blockedRows, allProjects, memberships, allCommunities] = await Promise.all([
+    db.select().from(creatorFollows).where(eq(creatorFollows.followerId, uid)),
+    db.select().from(blocks).where(eq(blocks.blockerId, uid)),
+    getEnrichedProjects(uid),
+    db
+      .select({ communityId: communityMemberships.communityId })
+      .from(communityMemberships)
+      .where(eq(communityMemberships.userId, targetId)),
+    db.select().from(communities),
+  ]);
+
+  const joinedIds = new Set(memberships.map((m) => m.communityId));
+  const targetCommunities = allCommunities
+    .filter((c) => joinedIds.has(c.id))
+    .map((c) => ({ id: c.id, slug: c.slug, name: c.name, iconKey: c.iconKey }));
+  const targetProjects = allProjects
+    .filter((p) => p.authorId === targetId)
+    .map((p) => ({
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      category: p.category,
+      technologies: p.technologies,
+      githubUrl: p.githubUrl,
+      demoUrl: p.demoUrl,
+      averageRating: p.averageRating,
+      ratingCount: p.ratingCount,
+      viewCount: p.viewCount,
+      createdAt: p.createdAt,
+    }));
+
+  res.json({
+    profile: {
+      userId: row.userId,
+      fullName: row.fullName,
+      avatarUrl: row.avatarUrl,
+      college: isSelf || privacy.showCollege ? row.college : 'Private Institution',
+      course: row.course,
+      year: row.year,
+      bio: row.bio,
+      skills: parseArray(row.skillsJson),
+      interests: parseArray(row.interestsJson),
+      githubUrl: isSelf || privacy.showGithub ? row.githubUrl : '',
+      linkedinUrl: isSelf || privacy.showLinkedin ? row.linkedinUrl : '',
+      portfolioUrl: row.portfolioUrl,
+      collaborationStatus: row.collaborationStatus,
+      isOnline: isRecentlyOnline(row.isOnline, row.lastSeenAt),
+      membershipStatus: row.membershipStatus,
+      projectCount: targetProjects.length,
+      communityCount: targetCommunities.length,
+      isFollowing: follows.some((f) => f.followingId === targetId),
+      isBlocked: blockedRows.some((b) => b.blockedId === targetId),
+      projects: targetProjects,
+      communities: targetCommunities,
+    },
+  });
+});
+
 router.post('/users/:id/follow', socialActionLimiter, async (req: AuthRequest, res) => {
   const targetId = parsePositiveIntId(req.params.id);
   const uid = req.authUser!.id;

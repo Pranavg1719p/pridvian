@@ -19,10 +19,11 @@ import { CommunityIcon } from './CommunityIcon';
 
 interface ExploreViewProps {
   onOpenDirectMessage: (userId: number, fullName?: string) => void;
+  onOpenProfile: (userId: number) => void;
   onReportItem: (targetType: 'user', targetId: number, label: string) => void;
 }
 
-export function ExploreView({ onOpenDirectMessage, onReportItem }: ExploreViewProps) {
+export function ExploreView({ onOpenDirectMessage, onOpenProfile, onReportItem }: ExploreViewProps) {
   const [students, setStudents] = useState<PublicStudentCard[]>([]);
   const [query, setQuery] = useState('');
   const [skill, setSkill] = useState('all');
@@ -149,10 +150,14 @@ export function ExploreView({ onOpenDirectMessage, onReportItem }: ExploreViewPr
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(s.userId)}
+                    className="flex items-center gap-3 min-w-0 text-left group/profile"
+                  >
                     <Avatar src={s.avatarUrl} name={s.fullName} size="lg" online={s.isOnline} />
                     <div className="min-w-0">
-                      <h3 className="font-display font-bold text-base text-[#F8FAFC] truncate">
+                      <h3 className="font-display font-bold text-base text-[#F8FAFC] truncate group-hover/profile:text-[#F59E08] transition-colors">
                         {s.fullName}
                       </h3>
                       <div className="text-xs text-[#B8ABA0] truncate">
@@ -162,7 +167,7 @@ export function ExploreView({ onOpenDirectMessage, onReportItem }: ExploreViewPr
                         {s.collaborationStatus}
                       </div>
                     </div>
-                  </div>
+                  </button>
                 </div>
 
                 <p className="text-xs text-[#D1D5DB] leading-relaxed line-clamp-2">
@@ -215,6 +220,13 @@ export function ExploreView({ onOpenDirectMessage, onReportItem }: ExploreViewPr
                         Follow
                       </>
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenProfile(s.userId)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-[#F8FAFC] border border-white/[0.1]"
+                  >
+                    Profile
                   </button>
                   <button
                     type="button"

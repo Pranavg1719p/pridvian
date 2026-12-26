@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   CheckCheck,
+  ChevronDown,
   LogOut,
   Menu,
   MessageSquare,
@@ -190,14 +191,26 @@ export function TopBar({
         </button>
 
         {/* Profile Menu */}
-        <div className="relative pl-1" ref={profileRef}>
+        <div className="relative pl-1 flex items-center gap-0.5" ref={profileRef}>
+          <button
+            type="button"
+            onClick={() => {
+              onSelectTab('profile');
+              setProfileOpen(false);
+            }}
+            aria-label="Open my profile"
+            title="Open my profile"
+            className="flex items-center gap-2 rounded-full p-0.5 border border-white/20 hover:border-[#F59E08] transition-colors"
+          >
+            <Avatar src={user.avatarUrl} name={user.fullName} size="sm" />
+          </button>
           <button
             type="button"
             onClick={() => setProfileOpen((v) => !v)}
             aria-label="Account menu"
-            className="flex items-center gap-2 rounded-full p-0.5 border border-white/20 hover:border-[#F59E08] transition-colors"
+            className="p-1 rounded-lg text-[#B8ABA0] hover:text-[#F8FAFC] hover:bg-white/[0.07] transition-colors"
           >
-            <Avatar src={user.avatarUrl} name={user.fullName} size="sm" />
+            <ChevronDown className="w-3.5 h-3.5" />
           </button>
 
           {profileOpen && (
@@ -216,7 +229,7 @@ export function TopBar({
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#F8FAFC] hover:bg-white/[0.07]"
                 >
                   <UserIcon className="w-4 h-4 text-[#F59E08]" />
-                  Edit Profile
+                  View / Edit Profile
                 </button>
                 <button
                   type="button"
