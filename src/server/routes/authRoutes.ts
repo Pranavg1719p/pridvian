@@ -140,6 +140,17 @@ router.get('/me', requireAuth, async (req: AuthRequest, res) => {
   res.json({ user: profile });
 });
 
+const heartbeatLimiter = createUserRateLimiter(120, 60_000);
+
+router.post('/heartbeat', requireAuth, heartbeatLimiter, asyncHandler(async (req: AuthRequest, res) => {
+  const now = new Date().toISOString();
+  await db
+    .update(users)
+    .set({ isOnline: true, lastSeenAt: now })
+    .where(eq(users.id, req.authUser!.id));
+  res.json({ ok: true, lastSeenAt: now });
+}));
+
 const registerSchema = z.object({
   fullName: z.string().trim().min(2).max(80),
   email: z.string().trim().email().max(120),
@@ -372,6 +383,16 @@ router.post('/claim-admin', authLimiter, asyncHandler(async (req, res) => {
 router.post('/logout', requireAuth, async (req: AuthRequest, res) => {
   if (req.sessionToken) {
     await db.delete(sessions).where(eq(sessions.tokenHash, hashSessionToken(req.sessionToken)));
+  }
+  const [{ value: remainingSessions }] = await db
+    .select({ value: count() })
+    .from(sessions)
+    .where(eq(sessions.userId, req.authUser!.id));
+  if (Number(remainingSessions) === 0) {
+    await db
+      .update(users)
+      .set({ isOnline: false, lastSeenAt: new Date().toISOString() })
+      .where(eq(users.id, req.authUser!.id));
   }
   clearSessionCookie(req, res);
   res.json({ ok: true });

@@ -802,29 +802,24 @@ export function HomeDashboard({
             </span>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            {(data?.onlineMembers || []).slice(0, 5).map((m) => (
-              <button
-                key={m.userId}
-                type="button"
-                title={`Message ${m.fullName}`}
-                onClick={() =>
-                  m.userId === user.userId
-                    ? onSelectTab('profile')
-                    : onOpenDirectMessage(m.userId, m.fullName)
-                }
-                className="rounded-full hover:scale-105 transition-transform"
-              >
-                <Avatar src={m.avatarUrl} name={m.fullName} size="md" online />
-              </button>
-            ))}
-            {data && data.onlineCount > 5 && (
-              <button
-                type="button"
-                onClick={() => onSelectTab('explore')}
-                className="w-10 h-10 rounded-full bg-white/[0.07] border border-white/[0.1] text-xs font-semibold text-[#F8FAFC] flex items-center justify-center hover:border-[#F59E08]"
-              >
-                +{data.onlineCount - 5}
-              </button>
+            {(data?.onlineMembers || []).length === 0 ? (
+              <p className="text-xs text-[#94A3B8]">No members online right now.</p>
+            ) : (
+              (data?.onlineMembers || []).map((m) => (
+                <button
+                  key={m.userId}
+                  type="button"
+                  title={`Message ${m.fullName}`}
+                  onClick={() =>
+                    m.userId === user.userId
+                      ? onSelectTab('profile')
+                      : onOpenDirectMessage(m.userId, m.fullName)
+                  }
+                  className="rounded-full hover:scale-105 transition-transform"
+                >
+                  <Avatar src={m.avatarUrl} name={m.fullName} size="md" online />
+                </button>
+              ))
             )}
           </div>
         </div>

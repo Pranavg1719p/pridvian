@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../db/index.ts';
 import {
@@ -31,6 +31,7 @@ import {
   isAdminOrModerator,
   sanitizeExternalUrl,
 } from '../../utils/pridvianRules.ts';
+import { isRecentlyOnline, presenceCutoffIso } from '../presence.ts';
 
 const router = Router();
 
@@ -178,8 +179,15 @@ router.get('/dashboard', async (req: AuthRequest, res) => {
     })
     .from(users)
     .innerJoin(profiles, eq(users.id, profiles.userId))
-    .where(and(eq(users.membershipStatus, 'selected'), eq(users.isOnline, true)))
-    .limit(8);
+    .where(
+      and(
+        eq(users.membershipStatus, 'selected'),
+        eq(users.isSuspended, false),
+        eq(users.isOnline, true),
+        gte(users.lastSeenAt, presenceCutoffIso())
+      )
+    )
+    .orderBy(desc(users.lastSeenAt));
 
   const recentFeed = await db
     .select({
@@ -297,6 +305,7 @@ router.get('/explore', async (req: AuthRequest, res) => {
       collaborationStatus: profiles.collaborationStatus,
       privacyJson: profiles.privacyJson,
       isOnline: users.isOnline,
+      lastSeenAt: users.lastSeenAt,
       membershipStatus: users.membershipStatus,
     })
     .from(users)
@@ -333,7 +342,7 @@ router.get('/explore', async (req: AuthRequest, res) => {
         linkedinUrl: privacy.showLinkedin ? r.linkedinUrl : '',
         portfolioUrl: r.portfolioUrl,
         collaborationStatus: r.collaborationStatus,
-        isOnline: r.isOnline,
+        isOnline: isRecentlyOnline(r.isOnline, r.lastSeenAt),
         membershipStatus: r.membershipStatus,
         projectCount: allProjects.filter((p) => p.authorId === r.userId).length,
         communityCount: allCommMembers.filter((m) => m.userId === r.userId).length,

@@ -28,6 +28,7 @@ import {
   type AuthRequest,
 } from '../auth.ts';
 import { loadAcademicDetails } from './authRoutes.ts';
+import { isRecentlyOnline } from '../presence.ts';
 import {
   DISCORD_SETTING_KEY,
   getDiscordInviteUrlSetting,
@@ -193,7 +194,7 @@ router.get('/overview', async (req: AuthRequest, res) => {
   const selectedMembers = allUsers.filter((u) => u.membershipStatus === 'selected').length;
   const newcomers = allUsers.filter((u) => u.membershipStatus === 'newcomer').length;
   const suspendedUsers = allUsers.filter((u) => u.isSuspended).length;
-  const onlineUsers = allUsers.filter((u) => u.isOnline).length;
+  const onlineUsers = allUsers.filter((u) => isRecentlyOnline(u.isOnline, u.lastSeenAt, now.getTime())).length;
   const active24h = allUsers.filter((u) => {
     const t = new Date(u.lastSeenAt).getTime();
     return !Number.isNaN(t) && now.getTime() - t <= 24 * 60 * 60 * 1000;

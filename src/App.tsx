@@ -143,6 +143,22 @@ export default function App() {
     refreshProtectedData();
   }, [refreshProtectedData]);
 
+  // Presence heartbeat: keeps lastSeenAt fresh while the member is actively using the app.
+  useEffect(() => {
+    if (!user) return;
+    const beat = () => {
+      if (document.visibilityState === 'hidden') return;
+      apiFetch('/api/auth/heartbeat', { method: 'POST' }).catch(() => {});
+    };
+    beat();
+    const timer = window.setInterval(beat, 45_000);
+    document.addEventListener('visibilitychange', beat);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', beat);
+    };
+  }, [user?.userId]);
+
   // Real-time Socket.IO on local/Node deployments; Vercel serverless uses clean REST polling
   useEffect(() => {
     if (!user || !canAccessCommunityFeatures(user)) {
